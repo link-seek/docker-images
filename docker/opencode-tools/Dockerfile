@@ -195,14 +195,24 @@ COPY docker/opencode-tools/opencode.jsonc /root/.config/opencode/opencode.json
 # OpenCode 只扫描 ~/.config/opencode/{plugin,plugins}/*.{ts,js} 作为文件插件；
 # 插件从 git tag tarball 安装（含 index.ts + lib.ts； OpenCode/bun 解析相对导入）。
 ARG OPENCODE_COGNEE_VERSION=0.5.0
-RUN curl -fsSL -o /tmp/cognee.tgz \
-      "https://github.com/link-seek/opencode-cognee/archive/refs/tags/v${OPENCODE_COGNEE_VERSION}.tar.gz" \
+# 分支试飞：把本 ARG 钉到某个 commit 即从该 tree 构建（main 保持为空，正式版仍走 tag）。
+ARG OPENCODE_COGNEE_SHA=0543207c325f7ed4bd9e630b18282143a0ec3d2e
+RUN if [ -n "$OPENCODE_COGNEE_SHA" ]; then \
+      COGNEE_URL="https://github.com/link-seek/opencode-cognee/archive/${OPENCODE_COGNEE_SHA}.tar.gz"; \
+      COGNEE_SRC="/tmp/opencode-cognee-${OPENCODE_COGNEE_SHA}"; \
+    else \
+      COGNEE_URL="https://github.com/link-seek/opencode-cognee/archive/refs/tags/v${OPENCODE_COGNEE_VERSION}.tar.gz"; \
+      COGNEE_SRC="/tmp/opencode-cognee-${OPENCODE_COGNEE_VERSION}"; \
+    fi \
+ && curl -fsSL -o /tmp/cognee.tgz "$COGNEE_URL" \
  && tar -xzf /tmp/cognee.tgz -C /tmp \
  && mkdir -p /.opencode/plugins/cognee \
- && cp "/tmp/opencode-cognee-${OPENCODE_COGNEE_VERSION}/.opencode/plugins/cognee/index.ts" "/tmp/opencode-cognee-${OPENCODE_COGNEE_VERSION}/.opencode/plugins/cognee/lib.ts" /.opencode/plugins/cognee/ \
+ && cp "$COGNEE_SRC/.opencode/plugins/cognee/index.ts" "$COGNEE_SRC/.opencode/plugins/cognee/lib.ts" /.opencode/plugins/cognee/ \
  && grep -q 'id: "cognee"' /.opencode/plugins/cognee/index.ts \
+ && grep -q 'COGNEE_INSTANCE_ID' /.opencode/plugins/cognee/index.ts \
+ && grep -q 'mem-session' /.opencode/plugins/cognee/lib.ts \
  && grep -q 'safeDatasetName' /.opencode/plugins/cognee/lib.ts \
- && rm -rf /tmp/cognee.tgz "/tmp/opencode-cognee-${OPENCODE_COGNEE_VERSION}" \
+ && rm -rf /tmp/cognee.tgz "$COGNEE_SRC" \
  && npm cache clean --force && rm -rf /root/.npm /tmp/opencode-* 2>/dev/null; opencode --version
 # - send-mail：msmtp 薄包装（配置全走 SMTP_* 环境变量）
 # - fetch-mail：IMAP 只读薄客户端（标准库 imaplib；IMAP_* 缺省回落 SMTP_*，163 收发共用授权码）

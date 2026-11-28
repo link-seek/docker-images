@@ -10,6 +10,11 @@ command:
     stdout:
       - '{{ .Vars.TAG }}'
 
+  # 记忆插件必须是与镜像同版的实例身份实现（防止 tag/缓存取错）。
+  cognee-plugin-instance-identity:
+    exec: "grep -q COGNEE_INSTANCE_ID /.opencode/plugins/cognee/index.ts && grep -q 'mem-session' /.opencode/plugins/cognee/lib.ts"
+    exit-status: 0
+
   node:
     exec: "node --version"
     exit-status: 0
