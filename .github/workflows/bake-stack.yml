@@ -752,10 +752,13 @@ jobs:
           fi
           # 阿里云钥匙真伪直验（runner 侧，用刚打的镜像跑 aliyun-cli；pod 内由 case-aliyun 覆盖）
           if [ -n "${ALI_U:-}" ] && [ -n "${ALI_S:-}" ]; then
-            docker run --rm --entrypoint aliyun \
+            # aliyun 已拆到 tools 镜像（/tools/aliyun）；没有 tools 的线回落到主镜像（老行为）。
+            ALI_TOOLS="${{ inputs.tools_image_ref }}"
+            if [ -n "$ALI_TOOLS" ]; then ALI_ENTRY=/tools/aliyun; ALI_IMG="$ALI_TOOLS"; else ALI_ENTRY=aliyun; ALI_IMG="$DIGEST_SOURCE"; fi
+            docker run --rm --entrypoint "$ALI_ENTRY" \
               -e ALIBABACLOUD_ACCESS_KEY_ID="$ALI_U" -e ALIBABACLOUD_ACCESS_KEY_SECRET="$ALI_S" \
               -e ALIBABACLOUD_REGION_ID=cn-hangzhou \
-              "$DIGEST_SOURCE" ecs DescribeInstances \
+              "$ALI_IMG" ecs DescribeInstances \
               --RegionId cn-hangzhou --PageSize 1 | python3 -c "import json,sys; d=json.load(sys.stdin); assert 'Instances' in d, d; print('ALI PROBE OK: TotalCount', d.get('TotalCount'))"
           fi
           # chart 预检（opencode 三线）：helm template 渲染 + values digest 替换 + 去节点/卷补丁，直接 apply。
