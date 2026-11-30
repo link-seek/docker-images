@@ -43,6 +43,7 @@
 #   k8s_preflight_command  预检覆盖命令（YAML flow 原样注入；默认 ["opencode"]；
 #                   网关传 '["litellm", "--config", ...]' 直跑主进程、跳过 entrypoint/tailscale）。
 #   k8s_skip_sidecar  无 sidecar 的应用传 true 跳过 sidecar import（默认 false；tools 有 browser sidecar，保持强制）。
+#   tools_image_ref  静态工具镜像（repo@sha256:...）；非空时 import 进 k3d，并把 chart 的 tools.* 指过去。
 ## secrets: gh_token（gh api 用，PAT）、OPENCODE_API_KEY（真 key 细测）、SWR_LOGIN_USER/PASS、
 #          ENV_SMTP_PASS（新预检 mail 用例，无则 fail-closed 提示补仓 secret）、
 #          OCI_*（runner 侧探针直验钥匙；标识符在 manifest 明文，secret 只留 KEY_CONTENT；没传则跳过）
@@ -252,6 +253,15 @@ on:
         required: false
         type: string
         default: ""
+      tools_image_ref:
+        description: "静态工具镜像（repo@sha256:...）；非空时预检注入 chart 的 tools.*，并把该镜像 import 进 k3d"
+        required: false
+        type: string
+        default: ""
+    outputs:
+      digest:
+        description: "本次构建产物的 manifest digest（bake-tools 用它把 bin 镜像传给主镜像预检）"
+        value: ${{ jobs.release.outputs.digest }}
     secrets:
       gh_token:
         required: true
@@ -303,6 +313,8 @@ jobs:
   release:
     runs-on: ubuntu-latest
     timeout-minutes: 150
+    outputs:
+      digest: ${{ steps.push_temp.outputs.digest }}
     env:
       GH_TOKEN: ${{ secrets.gh_token }}
       SWR_IMAGE: ${{ inputs.swr_image }}
@@ -703,6 +715,12 @@ jobs:
           else
             echo "FAIL: manifest 里没找到 sidecar 镜像行"; exit 1
           fi
+          # 静态工具镜像（chart initContainer 注入 /opt/opencode-tools）：与主镜像分开构建，单独 import。
+          if [ -n "${{ inputs.tools_image_ref }}" ]; then
+            docker pull "${{ inputs.tools_image_ref }}"
+            k3d image import "${{ inputs.tools_image_ref }}" -c preflight --mode direct
+            echo "TOOLS IMAGE OK: ${{ inputs.tools_image_ref }}"
+          fi
           kubectl -n "$NS" create secret docker-registry swr-pull \
             --docker-server="${{ env.SWR_REGISTRY }}" \
             --docker-username="${{ secrets.SWR_LOGIN_USER }}" \
@@ -734,10 +752,13 @@ jobs:
           fi
           # 阿里云钥匙真伪直验（runner 侧，用刚打的镜像跑 aliyun-cli；pod 内由 case-aliyun 覆盖）
           if [ -n "${ALI_U:-}" ] && [ -n "${ALI_S:-}" ]; then
-            docker run --rm --entrypoint aliyun \
+            # aliyun 已拆到 tools 镜像（/tools/aliyun）；没有 tools 的线回落到主镜像（老行为）。
+            ALI_TOOLS="${{ inputs.tools_image_ref }}"
+            if [ -n "$ALI_TOOLS" ]; then ALI_ENTRY=/tools/aliyun; ALI_IMG="$ALI_TOOLS"; else ALI_ENTRY=aliyun; ALI_IMG="$DIGEST_SOURCE"; fi
+            docker run --rm --entrypoint "$ALI_ENTRY" \
               -e ALIBABACLOUD_ACCESS_KEY_ID="$ALI_U" -e ALIBABACLOUD_ACCESS_KEY_SECRET="$ALI_S" \
               -e ALIBABACLOUD_REGION_ID=cn-hangzhou \
-              "$DIGEST_SOURCE" ecs DescribeInstances \
+              "$ALI_IMG" ecs DescribeInstances \
               --RegionId cn-hangzhou --PageSize 1 | python3 -c "import json,sys; d=json.load(sys.stdin); assert 'Instances' in d, d; print('ALI PROBE OK: TotalCount', d.get('TotalCount'))"
           fi
           # chart 预检（opencode 三线）：helm template 渲染 + values digest 替换 + 去节点/卷补丁，直接 apply。
@@ -751,7 +772,7 @@ jobs:
             curl -fsSL -o /tmp/helm.tgz https://get.helm.sh/helm-v3.22.1-linux-amd64.tar.gz
             tar xzf /tmp/helm.tgz -C /tmp && sudo install -m 0755 /tmp/linux-amd64/helm /usr/local/bin/helm
             cp "$HELM_VALUES" /tmp/preflight-values.yaml
-            DIGEST="${DIGEST:?DIGEST 未设置}" DIGEST_SOURCE="${DIGEST_SOURCE:?}" python3 - <<'PYEOF'
+            DIGEST="${DIGEST:?DIGEST 未设置}" DIGEST_SOURCE="${DIGEST_SOURCE:?}" TOOLS_REF="${{ inputs.tools_image_ref }}" python3 - <<'PYEOF'
           import os, yaml
           digest = os.environ["DIGEST"]
           repo = os.environ["DIGEST_SOURCE"].rsplit(":", 1)[0]
@@ -761,6 +782,15 @@ jobs:
           assert d["image"]["repository"].rsplit("/", 1)[-1] == base, "values 主镜像与构建产物不匹配"
           d["image"]["repository"] = repo
           d["image"]["digest"] = digest
+          tools = os.environ.get("TOOLS_REF", "").strip()
+          if tools:
+              trepo, tdig = tools.rsplit("@", 1)
+              d.setdefault("tools", {})
+              d["tools"]["enabled"] = True
+              d["tools"].setdefault("image", {})
+              d["tools"]["image"]["repository"] = trepo
+              d["tools"]["image"]["digest"] = tdig
+              print("preflight tools:", trepo + "@" + tdig[:19])
           with open("/tmp/preflight-values.yaml", "w") as f:
               yaml.safe_dump(d, f, default_flow_style=False, allow_unicode=True, sort_keys=False)
           print("preflight image:", repo + "@" + digest[:19])

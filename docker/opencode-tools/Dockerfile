@@ -1,4 +1,7 @@
-# opencode-tools（glibc 线）：官方 opencode 二进制 + 自研工具层 + 记忆插件烘焙
+# opencode-tools（glibc 线）：opencode 运行时（基础 OS + node/python + 官方二进制）+ 记忆插件烘焙。
+# 静态 CLI（gh/aliyun/hcloud/kubectl/flux/tailscale/tssh）不在这里：它们由
+# docker/opencode-tools-bin 单独发版，chart 的 initContainer 拷进 /opt/opencode-tools 并前置 PATH。
+# 这样工具升版不重建本镜像，opencode 升版不重建工具。
 # 用法：docker build --build-arg OPENCODE_TAG=<版本> -f docker/opencode-tools/Dockerfile -t <镜像> .
 # 背景：官方 ghcr.io/anomalyco/opencode 镜像是 Alpine/musl，原生件兼容性差。
 # 此文件改走 ubuntu:24.04 + 官方 release 二进制（opencode.ai/files/bin，非 GHCR）。
@@ -6,7 +9,7 @@
 # 版本 pin：OPENCODE_TAG（dispatch 传参）+ opencode-cognee（只 Dockerfile 的 ARG 一处定义，构建时注入 jsonc，见下）。
 # 注意：CI 全按 dispatch 必填参数构建，从不读这里的默认值；默认值只给本地 docker build 兜底。
 # 审计靠 bake run 日志（tag/digest），不在仓里记版本。
-ARG OPENCODE_TAG=2.4.2
+ARG OPENCODE_TAG=2.4.3
 
 # --- open-design MCP server 从 git main 构建（含 PR #114「远程 CDP 浏览器」能力；npm 最新 0.4.0 未含）---
 # 产物 out/index.js 由 esbuild 打成自包含 CJS（core + puppeteer-core 全 bundle），
@@ -43,7 +46,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends --only-upgrade 
  && apt --version
 
 # 基础运行时（放最前：裸 ubuntu 连 curl 都没有，后面所有下载都靠它）：
-# node22（npx/wrangler/agent-browser 要 node>=22，Ubuntu 自带 node18 不可用，
+# node24（wrangler 要 >=22.12、agent-browser 要 >=22；Ubuntu 自带 node18 不可用，
 # 走 NodeSource，与 Dockerfile.runner 同 pattern）+ python+pip + git + ssh(+sshpass) + msmtp + gnupg
 # sshpass 走密码认证（目标机只有密码、没铺 key 时用）；只在 universe，底座默认源已含。
 RUN apt-get update && apt-get install -y --no-install-recommends \
@@ -51,7 +54,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     && rm -rf /var/lib/apt/lists/* \
     && mkdir -p /etc/apt/keyrings \
     && curl -fsSL https://deb.nodesource.com/gpgkey/nodesource-repo.gpg.key | gpg --dearmor -o /etc/apt/keyrings/nodesource.gpg \
-    && echo "deb [signed-by=/etc/apt/keyrings/nodesource.gpg] https://deb.nodesource.com/node_22.x nodistro main" > /etc/apt/sources.list.d/nodesource.list \
+    && echo "deb [signed-by=/etc/apt/keyrings/nodesource.gpg] https://deb.nodesource.com/node_24.x nodistro main" > /etc/apt/sources.list.d/nodesource.list \
     && apt-get update && apt-get install -y --no-install-recommends nodejs \
     && rm -rf /var/lib/apt/lists/* \
  && git --version && ssh -V && sshpass -V && node --version && msmtp --version
@@ -80,46 +83,15 @@ RUN ARCH="$(uname -m)"; case "$ARCH" in \
  && opencode --version
 
 # （基础运行时已在上一步装好：curl/git/python/ssh/msmtp/node，供下面各工具下载校验）
+# 静态 CLI 已拆到 opencode-tools-bin（initContainer 注入 /opt/opencode-tools），这里只留运行时型工具。
 
 # 版本 pin（沿用 Dockerfile.tools 验证过的版本）
-ARG GH_VERSION=2.103.3
-ARG ALIYUN_VERSION=3.5.2
 ARG OCI_SPEC=oci-cli==3.97.1
-ARG AGENT_BROWSER_VERSION=0.41.0
-ARG TAILSCALE_VERSION=1.102.4
-ARG KUBECTL_VERSION=1.37.2
-ARG FLUX_VERSION=2.10.0
-
-# gh：官方 tarball（Go 静态二进制）
-RUN ARCH="$(uname -m)"; case "$ARCH" in x86_64) GH_ARCH=amd64;; aarch64) GH_ARCH=arm64;; *) echo "unsupported arch $ARCH" && exit 1;; esac \
- && curl -fsSL -o /tmp/gh.tar.gz \
-      "https://github.com/cli/cli/releases/download/v${GH_VERSION}/gh_${GH_VERSION}_linux_${GH_ARCH}.tar.gz" \
- && tar -xzf /tmp/gh.tar.gz -C /tmp \
- && mv "/tmp/gh_${GH_VERSION}_linux_${GH_ARCH}/bin/gh" /usr/local/bin/gh \
- && rm -rf /tmp/gh.tar.gz "/tmp/gh_${GH_VERSION}_linux_${GH_ARCH}" \
- && gh --version
-
-# aliyun CLI v3：官方 tarball
-RUN ARCH="$(uname -m)"; case "$ARCH" in x86_64) ALIYUN_ARCH=amd64;; aarch64) ALIYUN_ARCH=arm64;; *) echo "unsupported arch $ARCH" && exit 1;; esac \
- && curl -fsSL -o /tmp/aliyun.tgz \
-      "https://github.com/aliyun/aliyun-cli/releases/download/v${ALIYUN_VERSION}/aliyun-cli-linux-${ALIYUN_VERSION}-${ALIYUN_ARCH}.tgz" \
- && tar -xzf /tmp/aliyun.tgz -C /tmp \
- && mv /tmp/aliyun /usr/local/bin/aliyun \
- && rm -f /tmp/aliyun.tgz \
- && aliyun --version
-
-# hcloud（华为云 KooCLI）：官方 OBS latest 直链
-RUN ARCH="$(uname -m)"; case "$ARCH" in x86_64) HCLOUD_ARCH=amd64;; aarch64) HCLOUD_ARCH=arm64;; *) echo "unsupported arch $ARCH" && exit 1;; esac \
- && curl -fsSL -o /tmp/hcloud.tgz \
-      "https://ap-southeast-3-hwcloudcli.obs.ap-southeast-3.myhuaweicloud.com/cli/latest/huaweicloud-cli-linux-${HCLOUD_ARCH}.tar.gz" \
- && tar -xzf /tmp/hcloud.tgz -C /tmp \
- && mv /tmp/hcloud /usr/local/bin/hcloud \
- && rm -f /tmp/hcloud.tgz \
- && printf 'y\n' | hcloud version
+ARG AGENT_BROWSER_VERSION=0.45.0
 
 # oci-cli + markitdown：pip（Oracle/微软官方 PyPI）
 # certifi 钉死（CVE GHSA-6q48：旧版 bundle 已沦陷中间 CA，Trivy CRITICAL 门）
-RUN pip3 install --no-cache-dir --break-system-packages "${OCI_SPEC}" "certifi==2026.10.23" \
+RUN pip3 install --no-cache-dir --break-system-packages "${OCI_SPEC}" "certifi==2026.11.20" \
  && oci --version
 RUN pip3 install --no-cache-dir --break-system-packages markitdown==0.1.9 \
  && markitdown --version
@@ -131,10 +103,10 @@ RUN pip3 install --no-cache-dir --break-system-packages --upgrade "cryptography=
  && oci --version
 
 # wrangler + agent-browser + lmnr-cli：npm 全局
-RUN npm install -g wrangler@4.167.0 \
+RUN npm install -g wrangler@4.169.1 \
  && wrangler --version \
  && npm cache clean --force && rm -rf /root/.npm
-RUN npm install -g "agent-browser@${AGENT_BROWSER_VERSION}" lmnr-cli \
+RUN npm install -g "agent-browser@${AGENT_BROWSER_VERSION}" lmnr-cli@0.5.10 \
  && agent-browser --version \
  && npm cache clean --force && rm -rf /root/.npm
 
@@ -149,33 +121,6 @@ RUN npm install -g /tmp/odk-mcp.tgz \
  && timeout 25 open-design-mcp --help \
  && rm -f /tmp/odk-mcp.tgz \
  && npm cache clean --force && rm -rf /root/.npm /tmp/*
-
-# tailscale：官方静态二进制（tailscale + tailscaled；userspace 模式无需 /dev/net/tun / NET_ADMIN）
-RUN ARCH="$(uname -m)"; case "$ARCH" in x86_64) TS_ARCH=amd64;; aarch64) TS_ARCH=arm64;; *) echo "unsupported arch $ARCH" && exit 1;; esac \
- && curl -fsSL -o /tmp/tailscale.tgz \
-      "https://pkgs.tailscale.com/stable/tailscale_${TAILSCALE_VERSION}_${TS_ARCH}.tgz" \
- && tar -xzf /tmp/tailscale.tgz -C /tmp \
- && mv "/tmp/tailscale_${TAILSCALE_VERSION}_${TS_ARCH}/tailscale" /usr/local/bin/tailscale \
- && mv "/tmp/tailscale_${TAILSCALE_VERSION}_${TS_ARCH}/tailscaled" /usr/local/bin/tailscaled \
- && rm -rf /tmp/tailscale.tgz "/tmp/tailscale_${TAILSCALE_VERSION}_${TS_ARCH}" \
- && tailscale version
-
-# kubectl：官方 release 二进制（breakglass/排障常驻；与集群版本对齐）
-RUN ARCH="$(uname -m)"; case "$ARCH" in x86_64) KUBECTL_ARCH=amd64;; aarch64) KUBECTL_ARCH=arm64;; *) echo "unsupported arch $ARCH" && exit 1;; esac \
- && curl -fsSLo /usr/local/bin/kubectl \
-      "https://dl.k8s.io/release/v${KUBECTL_VERSION}/bin/linux/${KUBECTL_ARCH}/kubectl" \
- && chmod +x /usr/local/bin/kubectl \
- && kubectl version --client
-
-# flux：官方 GitHub release 二进制（与控制器 v2.10.0 同版；自验 rollout 去 HW21 跳板）
-RUN ARCH="$(uname -m)"; case "$ARCH" in x86_64) FLUX_ARCH=amd64;; aarch64) FLUX_ARCH=arm64;; *) echo "unsupported arch $ARCH" && exit 1;; esac \
- && curl -fsSL -o /tmp/flux.tar.gz \
-      "https://github.com/fluxcd/flux2/releases/download/v${FLUX_VERSION}/flux_${FLUX_VERSION}_linux_${FLUX_ARCH}.tar.gz" \
- && tar -xzf /tmp/flux.tar.gz -C /tmp \
- && mv /tmp/flux /usr/local/bin/flux \
- && chmod +x /usr/local/bin/flux \
- && rm -f /tmp/flux.tar.gz \
- && flux --version
 
 # kit 的 check/export 走远程浏览器（CDP；上游 #114 已合；feimacode/open-design-agent-kit）。
 # 接线：OPEN_DESIGN_BROWSER_URL（DevTools HTTP endpoint，如 http://browserless.<ns>.svc:3000，
@@ -210,14 +155,12 @@ RUN curl -fsSL -o /tmp/cognee.tgz \
 COPY docker/_shared/send-mail.sh /usr/local/bin/send-mail
 COPY docker/_shared/fetch-mail.py /usr/local/bin/fetch-mail
 COPY docker/_shared/md2html.py /usr/local/lib/send-mail/md2html.py
-COPY docker/opencode-tools/tssh.sh /usr/local/bin/tssh
 # send-mail -m 烘焙依赖（社区标准配方；goss 转换冒烟不过则不发版）
-ARG MD_DEPS="markdown==3.7 premailer==3.10.0"
+ARG MD_DEPS="markdown==3.11.4 premailer==3.10.0"
 RUN pip3 install --no-cache-dir --break-system-packages $MD_DEPS \
  && python3 -c "import markdown, premailer; print('md-ok')"
-RUN chmod +x /usr/local/bin/send-mail /usr/local/bin/fetch-mail /usr/local/bin/tssh && send-mail --help >/dev/null \
+RUN chmod +x /usr/local/bin/send-mail /usr/local/bin/fetch-mail && send-mail --help >/dev/null \
  && fetch-mail --help >/dev/null \
- && tssh --help >/dev/null \
  && echo "tools image ready:" && opencode --version
 # 默认直接 serve（compose 仍可用 entrypoint 覆盖；CI 可直接 docker run 起服）
 ENTRYPOINT ["opencode"]

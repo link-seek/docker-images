@@ -1,5 +1,6 @@
 name: bake-tools
 # 薄调用：opencode-tools 只声明参数，构建/自检/细测/转正逻辑全在 bake-stack.yml（共用骨架）。
+# 两个镜像：opencode-tools-bin（静态 CLI，先建）+ opencode-tools（运行时，预检时注入 bin 的 digest）。
 # 商家线（bake）：对镜像运行结果负责；快递（infra deliver-*）只管送达，不管内容。
 #
 # 版本：opencode_tag 由手动 dispatch 必填传入（Dockerfile 默认值只给本地构建兜底）。
@@ -41,6 +42,7 @@ on:
     paths:
       - docker/opencode-tools/Dockerfile
       - docker/opencode-tools/**
+      - docker/opencode-tools-bin/**
       - charts/opencode/**
       - .github/workflows/bake-tools.yml
       - .github/workflows/bake-stack.yml
@@ -50,7 +52,32 @@ permissions:
   packages: write
 
 jobs:
+  # 静态 CLI 先单独构建（scratch 镜像，自测），再把 digest 传给主镜像的 chart 预检。
+  bin:
+    if: github.event_name == 'workflow_dispatch'
+    uses: ./.github/workflows/bake-stack.yml
+    with:
+      image_slug: opencode-tools-bin
+      verification: full
+      dockerfile: docker/opencode-tools-bin/Dockerfile
+      ghcr_image: ghcr.io/link-seek/opencode-tools-bin
+      swr_image: swr.cn-north-9.myhuaweicloud.com/link-seek/opencode-tools-bin
+      tag_mode: explicit
+      explicit_tag: ${{ inputs.opencode_tag }}
+      force_retag: ${{ inputs.force_retag }}
+      layer_size_limit_mb: ${{ inputs.layer_size_limit_mb }}
+      ghcr_temp_only: true
+      cache_to_ghcr: true
+      fine_test_hook: docker/opencode-tools-bin/fine-test.sh
+      k8s_app: "" # 工具镜像本身不进 chart；PATH 注入由主镜像的 chart 预检验
+    secrets:
+      gh_token: ${{ secrets.AGENT_GITHUB_TOKEN }}
+      SWR_LOGIN_USER: ${{ secrets.SWR_LOGIN_USER }}
+      SWR_LOGIN_PASS: ${{ secrets.SWR_LOGIN_PASS }}
+      TS_API_KEY: ${{ secrets.TS_API_KEY }}
+
   release:
+    needs: bin
     # push 没有 dispatch 参数：直接跳过，正式构建只走手动 dispatch（版本必填）。
     if: github.event_name == 'workflow_dispatch'
     uses: ./.github/workflows/bake-stack.yml
@@ -77,6 +104,7 @@ jobs:
       k8s_helm_values: charts/opencode/values-xieyucheng.yaml
       k8s_manifest_ref: main
       k8s_image_names: swr.cn-north-9.myhuaweicloud.com/link-seek/opencode-tools
+      tools_image_ref: ghcr.io/link-seek/opencode-tools-bin@${{ needs.bin.outputs.digest }}
       k8s_secret_env_file: docker/opencode-tools/preflight-env.conf
       k8s_secret_name: opencode-xieyucheng-env
       k8s_namespace: opencode-xieyucheng

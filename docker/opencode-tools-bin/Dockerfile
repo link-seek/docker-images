@@ -1,0 +1,97 @@
+# opencode-tools-bin：静态 CLI 工具层，与 opencode-tools 分开发版。
+# 产物只有 /tools/*；chart 的 initContainer 把它拷进 emptyDir，
+# 主容器把 /opt/opencode-tools 前置到 PATH。
+#
+# 为什么单独一个镜像：工具升版不重建 opencode，opencode 升版不重建工具；
+# 两边各自 pin、各自回滚。
+#
+# 约束：这里只能放自包含的东西（Go 静态二进制 / shell 脚本）。
+# 依赖 node 或 python 运行时的工具（wrangler、agent-browser、oci、markitdown、
+# open-design、send-mail、fetch-mail）留在主镜像，不要搬过来。
+#
+# 版本 pin：全部 ARG，bump 只改这里；主镜像不用重建。
+# CI 传参优先，默认值只给本地构建兜底。
+ARG UBUNTU_IMAGE=ubuntu:24.04@sha256:68ee22004a9109b44973313b02ff7b1de250f1de0f5ecb628d73f579aaff33ac
+
+FROM ${UBUNTU_IMAGE} AS builder
+
+ARG GH_VERSION=2.106.0
+ARG ALIYUN_VERSION=3.5.4
+ARG TAILSCALE_VERSION=1.104.7
+ARG KUBECTL_VERSION=1.37.3
+ARG FLUX_VERSION=2.10.1
+
+RUN apt-get update && apt-get install -y --no-install-recommends \
+      ca-certificates curl tar gzip \
+ && rm -rf /var/lib/apt/lists/*
+
+RUN mkdir -p /out
+
+# gh：官方 tarball（Go 静态二进制）
+RUN set -eux; ARCH="$(uname -m)"; case "$ARCH" in x86_64) A=amd64;; aarch64) A=arm64;; *) echo "unsupported arch $ARCH"; exit 1;; esac; \
+    curl -fsSL -o /tmp/gh.tar.gz "https://github.com/cli/cli/releases/download/v${GH_VERSION}/gh_${GH_VERSION}_linux_${A}.tar.gz"; \
+    tar -xzf /tmp/gh.tar.gz -C /tmp; \
+    install -m 0755 "/tmp/gh_${GH_VERSION}_linux_${A}/bin/gh" /out/gh; \
+    rm -rf /tmp/gh.tar.gz "/tmp/gh_${GH_VERSION}_linux_${A}"
+
+# aliyun CLI v3：官方 tarball
+RUN set -eux; ARCH="$(uname -m)"; case "$ARCH" in x86_64) A=amd64;; aarch64) A=arm64;; *) echo "unsupported arch $ARCH"; exit 1;; esac; \
+    curl -fsSL -o /tmp/aliyun.tgz "https://github.com/aliyun/aliyun-cli/releases/download/v${ALIYUN_VERSION}/aliyun-cli-linux-${ALIYUN_VERSION}-${A}.tgz"; \
+    tar -xzf /tmp/aliyun.tgz -C /tmp; \
+    install -m 0755 /tmp/aliyun /out/aliyun; \
+    rm -f /tmp/aliyun.tgz
+
+# hcloud（华为云 KooCLI）：官方 OBS 直链（上游只提供 latest）
+RUN set -eux; ARCH="$(uname -m)"; case "$ARCH" in x86_64) A=amd64;; aarch64) A=arm64;; *) echo "unsupported arch $ARCH"; exit 1;; esac; \
+    curl -fsSL -o /tmp/hcloud.tgz "https://ap-southeast-3-hwcloudcli.obs.ap-southeast-3.myhuaweicloud.com/cli/latest/huaweicloud-cli-linux-${A}.tar.gz"; \
+    tar -xzf /tmp/hcloud.tgz -C /tmp; \
+    install -m 0755 /tmp/hcloud /out/hcloud; \
+    rm -f /tmp/hcloud.tgz
+
+# tailscale + tailscaled：官方静态二进制（userspace 模式无需 /dev/net/tun / NET_ADMIN）
+RUN set -eux; ARCH="$(uname -m)"; case "$ARCH" in x86_64) A=amd64;; aarch64) A=arm64;; *) echo "unsupported arch $ARCH"; exit 1;; esac; \
+    curl -fsSL -o /tmp/tailscale.tgz "https://pkgs.tailscale.com/stable/tailscale_${TAILSCALE_VERSION}_${A}.tgz"; \
+    tar -xzf /tmp/tailscale.tgz -C /tmp; \
+    install -m 0755 "/tmp/tailscale_${TAILSCALE_VERSION}_${A}/tailscale" /out/tailscale; \
+    install -m 0755 "/tmp/tailscale_${TAILSCALE_VERSION}_${A}/tailscaled" /out/tailscaled; \
+    rm -rf /tmp/tailscale.tgz "/tmp/tailscale_${TAILSCALE_VERSION}_${A}"
+
+# kubectl：官方 release 二进制
+RUN set -eux; ARCH="$(uname -m)"; case "$ARCH" in x86_64) A=amd64;; aarch64) A=arm64;; *) echo "unsupported arch $ARCH"; exit 1;; esac; \
+    curl -fsSLo /out/kubectl "https://dl.k8s.io/release/v${KUBECTL_VERSION}/bin/linux/${A}/kubectl"; \
+    chmod 0755 /out/kubectl
+
+# flux：官方 GitHub release 二进制（与控制器同版）
+RUN set -eux; ARCH="$(uname -m)"; case "$ARCH" in x86_64) A=amd64;; aarch64) A=arm64;; *) echo "unsupported arch $ARCH"; exit 1;; esac; \
+    curl -fsSL -o /tmp/flux.tar.gz "https://github.com/fluxcd/flux2/releases/download/v${FLUX_VERSION}/flux_${FLUX_VERSION}_linux_${A}.tar.gz"; \
+    tar -xzf /tmp/flux.tar.gz -C /tmp; \
+    install -m 0755 /tmp/flux /out/flux; \
+    rm -f /tmp/flux.tar.gz
+
+# tssh：仓内脚本（key-only SSH 包装；依赖主镜像的 /bin/sh 与 ssh）
+COPY docker/opencode-tools/tssh.sh /out/tssh
+RUN chmod 0755 /out/tssh
+
+# 构建期冒烟：每个二进制都要能跑（scratch 里没法跑，所以在 builder 里验）
+RUN set -eux; \
+    /out/gh --version; \
+    /out/aliyun --version; \
+    /out/kubectl version --client; \
+    /out/flux --version; \
+    /out/tailscale version; \
+    /out/tssh --help >/dev/null; \
+    printf 'y\n' | /out/hcloud version
+
+# 最终层用 ubuntu（与主镜像同底座，带 /bin/sh + cp 供 initContainer 拷贝）。
+# 不做 scratch：initContainer 需要 shell 才能把 /tools 复制进 emptyDir。
+FROM ${UBUNTU_IMAGE}
+
+# 与主镜像同一条安全基线（否则 Trivy 会在旧 apt 上报 CVE，和主镜像不一致）。
+# ca-certificates 必须有：工具可能在裸镜像里被直接执行（CI 探针），没有根证书 TLS 会失败。
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends ca-certificates \
+ && apt-get install -y --no-install-recommends --only-upgrade apt libapt-pkg6.0t64 \
+ && rm -rf /var/lib/apt/lists/*
+RUN test -s /etc/ssl/certs/ca-certificates.crt
+
+COPY --from=builder /out/ /tools/
