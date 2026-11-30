@@ -314,7 +314,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 150
     outputs:
-      digest: ${{ steps.push.outputs.digest }}
+      digest: ${{ steps.push_temp.outputs.digest }}
     env:
       GH_TOKEN: ${{ secrets.gh_token }}
       SWR_IMAGE: ${{ inputs.swr_image }}
@@ -578,7 +578,6 @@ jobs:
           retention-days: 30
 
       - name: Push temp tag（只发 ci-<run号>，正式版等细测绿了再转）
-        id: push
         if: env.skip != 'true'
         id: push_temp
         run: |
