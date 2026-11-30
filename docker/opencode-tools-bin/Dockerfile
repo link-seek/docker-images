@@ -87,7 +87,11 @@ RUN set -eux; \
 FROM ${UBUNTU_IMAGE}
 
 # 与主镜像同一条安全基线（否则 Trivy 会在旧 apt 上报 CVE，和主镜像不一致）。
-RUN apt-get update && apt-get install -y --no-install-recommends --only-upgrade apt libapt-pkg6.0t64 \
+# ca-certificates 必须有：工具可能在裸镜像里被直接执行（CI 探针），没有根证书 TLS 会失败。
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends ca-certificates \
+ && apt-get install -y --no-install-recommends --only-upgrade apt libapt-pkg6.0t64 \
  && rm -rf /var/lib/apt/lists/*
+RUN test -s /etc/ssl/certs/ca-certificates.crt
 
 COPY --from=builder /out/ /tools/
