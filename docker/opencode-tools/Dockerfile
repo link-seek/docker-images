@@ -43,7 +43,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends --only-upgrade 
  && apt --version
 
 # 基础运行时（放最前：裸 ubuntu 连 curl 都没有，后面所有下载都靠它）：
-# node22（npx/wrangler/agent-browser 要 node>=22，Ubuntu 自带 node18 不可用，
+# node24（wrangler 要 >=22.12、agent-browser 要 >=22；Ubuntu 自带 node18 不可用，
 # 走 NodeSource，与 Dockerfile.runner 同 pattern）+ python+pip + git + ssh(+sshpass) + msmtp + gnupg
 # sshpass 走密码认证（目标机只有密码、没铺 key 时用）；只在 universe，底座默认源已含。
 RUN apt-get update && apt-get install -y --no-install-recommends \
@@ -51,7 +51,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     && rm -rf /var/lib/apt/lists/* \
     && mkdir -p /etc/apt/keyrings \
     && curl -fsSL https://deb.nodesource.com/gpgkey/nodesource-repo.gpg.key | gpg --dearmor -o /etc/apt/keyrings/nodesource.gpg \
-    && echo "deb [signed-by=/etc/apt/keyrings/nodesource.gpg] https://deb.nodesource.com/node_22.x nodistro main" > /etc/apt/sources.list.d/nodesource.list \
+    && echo "deb [signed-by=/etc/apt/keyrings/nodesource.gpg] https://deb.nodesource.com/node_24.x nodistro main" > /etc/apt/sources.list.d/nodesource.list \
     && apt-get update && apt-get install -y --no-install-recommends nodejs \
     && rm -rf /var/lib/apt/lists/* \
  && git --version && ssh -V && sshpass -V && node --version && msmtp --version
