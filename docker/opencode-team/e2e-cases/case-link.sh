@@ -5,7 +5,10 @@
 set -euo pipefail
 [ -n "${K8S_EXEC:-}" ] || { echo "FAIL: K8S_EXEC 为空（fine-test.sh 未导出）"; exit 1; }
 TOKEN="${TOKEN:-dummy-preflight}"
-WS_URL="${WS_URL:-ws://browserless:3000/chromium?token=$TOKEN}"
+# 优先用 pod 里实际的 BROWSER_CDP_URL（预检会把它指到 Obscura sidecar）；
+# 没有才回落到旧的 browserless 形态。
+WS_URL="${WS_URL:-$($K8S_EXEC printenv BROWSER_CDP_URL 2>/dev/null || true)}"
+[ -n "$WS_URL" ] || WS_URL="ws://browserless:3000/chromium?token=$TOKEN"
 $K8S_EXEC agent-browser connect "$WS_URL" \
   && echo "CDP CONNECT OK" || { echo "FAIL: agent-browser connect 不通（$WS_URL）"; exit 1; }
 $K8S_EXEC agent-browser open https://example.com \
