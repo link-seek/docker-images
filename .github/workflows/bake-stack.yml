@@ -721,6 +721,26 @@ jobs:
             k3d image import "${{ inputs.tools_image_ref }}" -c preflight --mode direct
             echo "TOOLS IMAGE OK: ${{ inputs.tools_image_ref }}"
           fi
+          # CDP 靶：用例含 case-browser（或全量）时，在 runner 上起 Obscura，
+          # 让 k3d 里的 pod 经 docker 网桥连它，不再依赖 team 命名空间的 browserless。
+          CDP_URL=""
+          case "${{ inputs.e2e_cases }}" in
+            ""|full|all|*case-browser*) CDP_NEEDED=1 ;;
+            *) CDP_NEEDED=0 ;;
+          esac
+          if [ "$CDP_NEEDED" = 1 ]; then
+            docker rm -f obscura-cdp >/dev/null 2>&1 || true
+            docker run -d --name obscura-cdp -p 9222:9222 h4ckf0r0day/obscura \
+              serve --port 9222 --allow-private-network >/dev/null
+            for i in $(seq 1 40); do
+              timeout 1 bash -c '</dev/tcp/127.0.0.1/9222' 2>/dev/null && break
+              sleep 1
+            done
+            CDP_HOST="$(docker exec k3d-preflight-server-0 sh -c "ip route | awk '/^default/{print \$3}'" | head -1 || true)"
+            CDP_URL="ws://${CDP_HOST:-172.18.0.1}:9222/devtools/browser"
+            echo "CDP TARGET: $CDP_URL"
+            docker logs --tail 20 obscura-cdp 2>&1 || true
+          fi
           kubectl -n "$NS" create secret docker-registry swr-pull \
             --docker-server="${{ env.SWR_REGISTRY }}" \
             --docker-username="${{ secrets.SWR_LOGIN_USER }}" \
@@ -772,7 +792,7 @@ jobs:
             curl -fsSL -o /tmp/helm.tgz https://get.helm.sh/helm-v3.22.1-linux-amd64.tar.gz
             tar xzf /tmp/helm.tgz -C /tmp && sudo install -m 0755 /tmp/linux-amd64/helm /usr/local/bin/helm
             cp "$HELM_VALUES" /tmp/preflight-values.yaml
-            DIGEST="${DIGEST:?DIGEST 未设置}" DIGEST_SOURCE="${DIGEST_SOURCE:?}" TOOLS_REF="${{ inputs.tools_image_ref }}" python3 - <<'PYEOF'
+            DIGEST="${DIGEST:?DIGEST 未设置}" DIGEST_SOURCE="${DIGEST_SOURCE:?}" TOOLS_REF="${{ inputs.tools_image_ref }}" CDP_URL="$CDP_URL" python3 - <<'PYEOF'
           import os, yaml
           digest = os.environ["DIGEST"]
           repo = os.environ["DIGEST_SOURCE"].rsplit(":", 1)[0]
@@ -791,6 +811,12 @@ jobs:
               d["tools"]["image"]["repository"] = trepo
               d["tools"]["image"]["digest"] = tdig
               print("preflight tools:", trepo + "@" + tdig[:19])
+          cdp = os.environ.get("CDP_URL", "").strip()
+          if cdp:
+              env = [e for e in (d.get("env") or []) if e.get("name") != "BROWSER_CDP_URL"]
+              env.append({"name": "BROWSER_CDP_URL", "value": cdp})
+              d["env"] = env
+              print("preflight cdp:", cdp)
           with open("/tmp/preflight-values.yaml", "w") as f:
               yaml.safe_dump(d, f, default_flow_style=False, allow_unicode=True, sort_keys=False)
           print("preflight image:", repo + "@" + digest[:19])
@@ -969,7 +995,9 @@ jobs:
 
       - name: 下线收尾-k3d（新预检；ephemeral 簇即焚）
         if: always() && env.skip != 'true' && inputs.k8s_app != ''
-        run: k3d cluster delete preflight || true
+        run: |
+          docker rm -f obscura-cdp >/dev/null 2>&1 || true
+          k3d cluster delete preflight || true
 
       - name: temp digest 转正式版（retag 不 rebuild；非 main 分支只试不发）
         if: env.skip != 'true' && github.ref == 'refs/heads/main'
