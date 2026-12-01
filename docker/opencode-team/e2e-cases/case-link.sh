@@ -5,12 +5,11 @@
 set -euo pipefail
 [ -n "${K8S_EXEC:-}" ] || { echo "FAIL: K8S_EXEC 为空（fine-test.sh 未导出）"; exit 1; }
 TOKEN="${TOKEN:-dummy-preflight}"
-# 诊断：把 pod 里与 browser 相关的 env 打出来（不含密钥）
-$K8S_EXEC sh -c 'env | grep -i browser || echo "NO-BROWSER-ENV"' || true
-# 优先用 pod 里实际的 BROWSER_CDP_URL（预检会把它指到 Obscura sidecar）；
-# 没有才回落到旧的 browserless 形态。
-WS_URL="${WS_URL:-$($K8S_EXEC printenv BROWSER_CDP_URL 2>/dev/null || true)}"
-[ -n "$WS_URL" ] || WS_URL="ws://browserless:3000/chromium?token=$TOKEN"
+# 优先用 pod 里实际的 BROWSER_CDP_URL（预检会把它指到 Obscura sidecar）。
+# 注意：fine-test.sh 会 export 一个兜底的 WS_URL，所以必须先读 pod env，
+# 不能写成 ${WS_URL:-...}——那会一直用继承来的旧地址。
+POD_CDP="$($K8S_EXEC printenv BROWSER_CDP_URL 2>/dev/null || true)"
+WS_URL="${POD_CDP:-${WS_URL:-ws://browserless:3000/chromium?token=$TOKEN}}"
 $K8S_EXEC agent-browser connect "$WS_URL" \
   && echo "CDP CONNECT OK" || { echo "FAIL: agent-browser connect 不通（$WS_URL）"; exit 1; }
 $K8S_EXEC agent-browser open https://example.com \
