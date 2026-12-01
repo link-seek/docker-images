@@ -3,6 +3,11 @@ namespace: opencode-yingxin
 image:
   repository: swr.cn-north-9.myhuaweicloud.com/link-seek/opencode-tools
   digest: sha256:4334606278b024d91c654a4e2fadb4cca767a7f1d3c4c66e4208b9f573e13cd4
+# 静态 CLI 与主镜像分开发版；tag 与本次 opencode 版本一起转正。
+tools:
+  enabled: true
+  image:
+    tag: "2.4.3"
 env:
   - name: PIPELINE_MANAGED
     value: "true"

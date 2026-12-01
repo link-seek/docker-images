@@ -7,6 +7,12 @@ on:
     paths:
       - charts/opencode/**
   workflow_dispatch:
+    inputs:
+      force:
+        description: "覆盖已存在的版本 tag（默认拒绝；仅应急）"
+        required: false
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -28,10 +34,24 @@ jobs:
           tar xzf /tmp/helm.tgz -C /tmp
           sudo install -m 0755 /tmp/linux-amd64/helm /usr/local/bin/helm
           helm version
-      - name: login + package + push
+      - name: login + 防覆盖 + package + push
+        # 版本 tag 不可变：已存在就拒绝（除非 dispatch 勾 force）。
+        # 这是最后一道门——手动 dispatch、合并漏 bump、任何路径都要过它。
         run: |
           set -euo pipefail
           echo "$SWR_LOGIN_PASS" | helm registry login "$REG" -u "$SWR_LOGIN_USER" --password-stdin
+          VERSION="$(awk '/^version:/{print $2}' charts/opencode/Chart.yaml)"
+          [ -n "$VERSION" ] || { echo "FAIL: 读不到 Chart.yaml version"; exit 1; }
+          echo "chart version: $VERSION"
+          if helm show chart "oci://$REG/link-seek/opencode" --version "$VERSION" >/dev/null 2>&1; then
+            if [ "${{ inputs.force }}" != "true" ]; then
+              echo "FAIL: opencode:$VERSION 已存在（tag 不可变）。先 bump Chart.yaml version；确需重发请在 dispatch 时勾 force。"
+              exit 1
+            fi
+            echo "WARN: force=true，将覆盖已存在的 $VERSION"
+          else
+            echo "OK: $VERSION 尚未发布"
+          fi
           helm package charts/opencode -d /tmp/charts
           ls -l /tmp/charts
           helm push /tmp/charts/opencode-*.tgz "oci://$REG/link-seek"

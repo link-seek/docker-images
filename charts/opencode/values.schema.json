@@ -44,6 +44,44 @@
         }
       }
     },
+    "tools": {
+      "type": "object",
+      "required": [
+        "enabled",
+        "image",
+        "mountPath"
+      ],
+      "properties": {
+        "enabled": {
+          "type": "boolean"
+        },
+        "mountPath": {
+          "type": "string",
+          "pattern": "^/"
+        },
+        "image": {
+          "type": "object",
+          "required": [
+            "repository",
+            "digest",
+            "tag"
+          ],
+          "properties": {
+            "repository": {
+              "type": "string",
+              "minLength": 1
+            },
+            "digest": {
+              "type": "string",
+              "pattern": "^(sha256:[0-9a-f]{64})?$"
+            },
+            "tag": {
+              "type": "string"
+            }
+          }
+        }
+      }
+    },
     "browserless": {
       "type": "object",
       "required": [

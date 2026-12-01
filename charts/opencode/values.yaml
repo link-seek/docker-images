@@ -13,6 +13,18 @@ image:
   repository: swr.cn-north-9.myhuaweicloud.com/link-seek/opencode-tools
   # digest 是不可变 digest（sha256:...）。
   digest: ""
+# tools 是静态 CLI 工具镜像（gh/aliyun/hcloud/kubectl/flux/tailscale/tssh），与主镜像分开发版。
+# 启用后：initContainer 把 /tools 拷进 emptyDir，主容器把 mountPath 前置到 PATH。
+# digest 非空时优先（bake 预检注入）；否则用 tag（与主镜像同版本 tag，构建时一起转正）。
+tools:
+  # enabled 为 false 时完全不渲染（老镜像自带工具，保持兼容）。
+  enabled: false
+  image:
+    repository: swr.cn-north-9.myhuaweicloud.com/link-seek/opencode-tools-bin
+    digest: ""
+    tag: ""
+  # mountPath 是工具注入目录（主容器只读挂载）。
+  mountPath: /opt/opencode-tools
 # browserless 是远端浏览器 sidecar。
 browserless:
   # enabled 为 true 才渲染 browserless Deployment/Service（三实例共用 team 的；xie/ying 不跑）。

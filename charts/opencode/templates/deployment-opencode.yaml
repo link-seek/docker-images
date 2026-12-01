@@ -26,8 +26,22 @@ spec:
     spec:
       imagePullSecrets:
         - name: swr-pull
-{{- if .Values.rootHomeSeed }}
       initContainers:
+{{- if .Values.tools.enabled }}
+        - name: tools
+          image: {{ .Values.tools.image.repository }}{{ if .Values.tools.image.digest }}@{{ .Values.tools.image.digest }}{{ else }}:{{ .Values.tools.image.tag }}{{ end }}
+          command: ["/bin/sh", "-c", "cp -a /tools/. {{ .Values.tools.mountPath }}/"]
+          securityContext:
+            readOnlyRootFilesystem: true
+            allowPrivilegeEscalation: false
+            capabilities: { drop: ["ALL"] }
+          resources:
+            limits: {cpu: 500m, memory: 256Mi}
+            requests: {cpu: 100m, memory: 32Mi}
+          volumeMounts:
+            - {name: tools, mountPath: {{ .Values.tools.mountPath }}}
+{{- end }}
+{{- if .Values.rootHomeSeed }}
         - name: root-home-seed
           image: {{ .Values.image.repository }}@{{ .Values.image.digest }}
           command: ["/bin/sh", "-c", "cp -a /root/. /seed/"]
@@ -38,7 +52,6 @@ spec:
           volumeMounts:
             - {name: root-home, mountPath: /seed}
 {{- else }}
-      initContainers:
         - name: init-dirs
           image: {{ .Values.image.repository }}@{{ .Values.image.digest }}
           command: ["sh", "-c", "mkdir -p /workspace /root/.local/share/opencode && chown -R root:root /workspace /root/.local/share/opencode || true"]
@@ -66,6 +79,10 @@ spec:
             - {name: http, containerPort: 4097}
             - {name: ssh, containerPort: 2222}
           env:
+{{- if .Values.tools.enabled }}
+            - name: PATH
+              value: "{{ .Values.tools.mountPath }}:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
+{{- end }}
 {{- range .Values.env }}
             - name: {{ .name }}
 {{- if .secretKey }}
@@ -94,6 +111,9 @@ spec:
             - {name: root-home, mountPath: /root}
 {{- end }}
             - {name: entrypoint, mountPath: /entrypoint}
+{{- if .Values.tools.enabled }}
+            - {name: tools, mountPath: {{ .Values.tools.mountPath }}, readOnly: true}
+{{- end }}
 {{- if .Values.tmpdir }}
             - {name: tmp, mountPath: /tmp}
 {{- end }}
@@ -104,6 +124,9 @@ spec:
           persistentVolumeClaim: {claimName: {{ .Values.persistence.dataClaim }}}
         - name: entrypoint
           configMap: {name: opencode-entrypoint, defaultMode: 493}
+{{- if .Values.tools.enabled }}
+        - {name: tools, emptyDir: {}}
+{{- end }}
 {{- if .Values.tmpdir }}
         - {name: root-home, emptyDir: {}}
         - {name: tmp, emptyDir: {}}
