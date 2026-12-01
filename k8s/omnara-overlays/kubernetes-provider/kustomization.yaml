@@ -45,7 +45,7 @@ patches:
               - name: api
                 env:
                   - {name: OMNARA_KUBERNETES_POOLS_ENABLED, value: "1"}
-                  - {name: OMNARA_PRIVATE_ENDPOINT_CIDRS, value: "10.42.0.0/16,10.43.0.0/16,192.168.1.21:6443"}
+                  - {name: OMNARA_PRIVATE_ENDPOINT_CIDRS, value: "10.42.0.0/16,10.43.0.0/16,192.168.1.21:6443,192.168.1.76:6443"}
                   # The API's SMTP client supports STARTTLS, not implicit TLS on 465.
                   - {name: OMNARA_SMTP_ADDR, value: "smtp.163.com:25"}
                   # 163 rejects MAIL FROM unless it equals the authenticated user.
@@ -67,7 +67,7 @@ patches:
             containers:
               - name: worker
                 env:
-                  - {name: OMNARA_PRIVATE_ENDPOINT_CIDRS, value: "10.42.0.0/16,10.43.0.0/16,192.168.1.21:6443"}
+                  - {name: OMNARA_PRIVATE_ENDPOINT_CIDRS, value: "10.42.0.0/16,10.43.0.0/16,192.168.1.21:6443,192.168.1.76:6443"}
                   # The API's SMTP client supports STARTTLS, not implicit TLS on 465.
                   - {name: OMNARA_SMTP_ADDR, value: "smtp.163.com:25"}
                   # 163 rejects MAIL FROM unless it equals the authenticated user.
@@ -83,7 +83,7 @@ patches:
             containers:
               - name: maintenance
                 env:
-                  - {name: OMNARA_PRIVATE_ENDPOINT_CIDRS, value: "10.42.0.0/16,10.43.0.0/16,192.168.1.21:6443"}
+                  - {name: OMNARA_PRIVATE_ENDPOINT_CIDRS, value: "10.42.0.0/16,10.43.0.0/16,192.168.1.21:6443,192.168.1.76:6443"}
                   # The API's SMTP client supports STARTTLS, not implicit TLS on 465.
                   - {name: OMNARA_SMTP_ADDR, value: "smtp.163.com:25"}
                   # 163 rejects MAIL FROM unless it equals the authenticated user.
