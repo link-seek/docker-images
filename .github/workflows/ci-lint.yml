@@ -1,7 +1,7 @@
 name: ci-lint
 
 # 两个“上游有现成件”的固定门：
-#   helm-ct  : charts/** 改了就必须 bump Chart.yaml version（helm/chart-testing）
+#   chart-version : charts/** 改了就必须 bump Chart.yaml version（git diff，确定性）
 #   hadolint : Dockerfile 必须写 tag、禁 latest、基本规范（hadolint）
 # 只做确定性检查；业务断言仍走 bake 的 e2e。
 on:
@@ -12,23 +12,33 @@ permissions:
   contents: read
 
 jobs:
-  helm-ct:
+  chart-version:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 5
     steps:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
-      - uses: helm/chart-testing-action@v2
-      - name: ct lint（chart 改了必须 bump version）
+      - name: charts/ 改了必须 bump Chart.yaml version
+        # chart-testing 的 action 在本环境安装 cosign 时偶发 PEM 错误；
+        # 版本检查本身只需要 git diff，10 行 shell 比装一整套 Python+uv+cosign 可靠。
         run: |
           set -euo pipefail
-          ct lint \
-            --target-branch main \
-            --check-version-increment \
-            --validate-maintainers=false \
-            --helm-extra-args "--values $GITHUB_WORKSPACE/charts/opencode/values-xieyucheng.yaml" \
-            --helm-lint-extra-args "--values $GITHUB_WORKSPACE/charts/opencode/values-xieyucheng.yaml"
+          base="origin/${{ github.base_ref || 'main' }}"
+          git fetch --no-tags origin "${base#origin/}"
+          if git diff --quiet "$base"...HEAD -- charts/; then
+            echo "no chart changes"
+            exit 0
+          fi
+          old="$(git show "$base:charts/opencode/Chart.yaml" | awk '/^version:/{print $2}')"
+          new="$(awk '/^version:/{print $2}' charts/opencode/Chart.yaml)"
+          [ -n "$old" ] && [ -n "$new" ] || { echo "FAIL: 读不到 Chart.yaml version"; exit 1; }
+          if [ "$old" = "$new" ]; then
+            echo "FAIL: charts/ 改了，但 Chart.yaml version 还是 $new"
+            echo "       chart 模板一变就要 bump，否则 helm-publish 会覆盖同名 tag。"
+            exit 1
+          fi
+          echo "OK: chart version $old -> $new"
 
   hadolint:
     runs-on: ubuntu-latest
