@@ -12,6 +12,10 @@
 
 - 铁律：所有测试/验证类负载只跑在 GitHub 临时 runner（ephemeral，现建现焚）上；禁止以任何形式落到生产常驻节点（hw21/hw41/ali-gz/.69 k3s 等）——含 canary、探针、试送靶机、tailnet 加网生产簇。生产只接受 Flux 对账/main 切流；k3d 预检等验证一律用 ephemeral runner + 临时名。（2026-11-02 hw41 误投教训：deliver-stack 曾被 dispatch 到 host:mesh-hw-41 起 canary，探针红才没切流；此后生产节点只跑正式切流，不当试验场。）
 - 触发分级：`user` 身份（只动 HW）可流水线触发、无人值守——门禁全绿＋fail-closed，只验收结果；`admin` 身份（碰 OCI/阿里云等非 HW）必须活人手动 dispatch、全程盯到底，禁止自动触发。
+- 底座红线（软约束，RBAC/Kyverno/分支保护是硬底；下面每一次越线都必须单独向用户确认）：
+  越线清单：直推 main、`--admin` 合并、写 flux-system/kube-system/kube-public/kube-node-lease/kyverno、删改线上数据、云 AK 高危操作（开关机/删机/改网络/删资源）、节点 SSH 写操作、用 `GH_TOKEN` 合并 main。
+  协议：识别出越线 → 立刻停下 → 用显式提问逐项确认，每次越线单独确认一次，不把多次越线打包成一次确认，不默认通过；被拒（RBAC/Kyverno/分支保护）就停，不要绕行。
+  正常链路：发布走代码仓+Flux+digest pin，手动 kubectl 只限 `opencode-sandbox`/自有 ns 试飞；云凭证与节点 SSH 默认只读；`GH_TOKEN` 只用于开 PR/推分支。
 
 密钥验证白名单（只读验证可直接跑，不用问；名单外的命令先问）：
 - `gh auth status`（GitHub 身份）
@@ -87,10 +91,10 @@ SSH 直连（`tssh` 已烘入镜像，key-only，免 pty 喂密码）：
 
 - 铁律：运行环境缺工具时，禁止在容器内手工安装——去仓库 Dockerfile 加、走流水线重打镜像（2026-10-09 runner 黑户事故教训，详见 docker/README.md）。
 
-记忆系统（L1 文件 + L2 向量，设计见仓库 Discussions #11）：
+记忆系统（L1 文件 + L2 Cognee，设计见 link-seek/opencode-cognee RFC #2）：
 
 - L1：规矩在各 AGENTS.md；内容在 `/workspace/memory/`（`GLOBAL.md` 个人偏好、`PROJECTS/<名>.md` 项目架构决策踩坑、`DAILY/` 临时沉淀）。做 A 项目只读 A 的文件，不相关的不进上下文。
 - 开工读 `GLOBAL.md` + 对应 `PROJECTS` 文件（`memory({mode:"search"})` 按需补）；收工只记 lasting 的决策/偏好/坑，不记流水账；`DAILY` 7 天提炼后删。
-- L2（opencode-mem 插件）：auto-capture 自动记、首条自动注入；手动用 `memory({mode:"add/search/list/profile/forget"})` 即时存取；跨项目查必须显式 `scope: "all-projects"`。
+- L2（opencode-cognee 插件）：会话 idle 自动蒸馏、首条/记忆意图自动注入；手动用 `cognee_memory_search` / `cognee_memory_remember`。身份由 `auth.user_id` 注入，插件只写该身份的 `u_<id>` 私有数据集；没有身份就完全禁用记忆（fail-closed）。
 - 记忆正文不进 AGENTS.md（每次全量注入，塞多等于给每个 token 交税）。
 - 每月 10 分钟晋升评审：稳定的提进 AGENTS.md/L1，错的删，shard 水位检查。评审一半时间在处理矛盾记忆 → 启动 L3（Graphiti）。
