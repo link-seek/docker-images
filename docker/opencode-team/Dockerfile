@@ -14,7 +14,7 @@ ARG OPENCODE_TAG=2.4.2
 # 仅 content/sdk 两个外部依赖随 npm install 拉；构建独立放在 builder 阶段，不污染最终镜像层。
 # 版本 pin：ODK_REF（单源头）；bump=改这行发 PR。
 # digest-exempt: builder-stage（编译期，不发布）
-FROM node:22-bookworm-slim@sha256:be979e5523c76fa4d5ca4ebd3099078f220aa47ec39c48ad5b5df9314debd6eb AS odk-builder
+FROM node:22-bookworm-slim@sha256:170fab707454b1350981adcdc2f536ec21f24d06d7f008e8d40064afeacb8a94 AS odk-builder
 ARG ODK_REF=fcf21f35113a4d0ea116b4d50e2251b0c52fc8bd
 RUN apt-get update && apt-get install -y --no-install-recommends git ca-certificates \
  && rm -rf /var/lib/apt/lists/*
@@ -30,7 +30,7 @@ RUN git clone https://github.com/feimacode/open-design-agent-kit /src \
  && mkdir -p /out && npm pack -w packages/mcp-server --pack-destination /out \
  && cp -a /src/.agents/skills/open-design /out/open-design-skill
 
-FROM ubuntu:24.04@sha256:562111b88caa79c71391c0c4d3c2114a7d5c35915c20561fd893cb1e07929e6b
+FROM ubuntu:24.04@sha256:68ee22004a9109b44973313b02ff7b1de250f1de0f5ecb628d73f579aaff33ac
 
 USER root
 SHELL ["/bin/bash", "-c"]
@@ -41,14 +41,14 @@ RUN apt-get update && apt-get install -y --no-install-recommends --only-upgrade 
  && rm -rf /var/lib/apt/lists/* \
  && apt --version
 
-# 基础运行时（node22 + python/pip + git + ssh(+sshpass) + msmtp + gnupg；Ubuntu 自带 node18 不可用，走 NodeSource）。
+# 基础运行时（node24 + python/pip + git + ssh(+sshpass) + msmtp + gnupg；Ubuntu 自带 node18 不可用，走 NodeSource）。
 # sshpass 走密码认证（目标机只有密码、没铺 key 时用）；只在 universe，底座默认源已含。
 RUN apt-get update && apt-get install -y --no-install-recommends \
       ca-certificates curl git python3 python3-pip openssh-client sshpass msmtp gnupg \
     && rm -rf /var/lib/apt/lists/* \
     && mkdir -p /etc/apt/keyrings \
     && curl -fsSL https://deb.nodesource.com/gpgkey/nodesource-repo.gpg.key | gpg --dearmor -o /etc/apt/keyrings/nodesource.gpg \
-    && echo "deb [signed-by=/etc/apt/keyrings/nodesource.gpg] https://deb.nodesource.com/node_22.x nodistro main" > /etc/apt/sources.list.d/nodesource.list \
+    && echo "deb [signed-by=/etc/apt/keyrings/nodesource.gpg] https://deb.nodesource.com/node_24.x nodistro main" > /etc/apt/sources.list.d/nodesource.list \
     && apt-get update && apt-get install -y --no-install-recommends nodejs \
     && rm -rf /var/lib/apt/lists/* \
  && git --version && ssh -V && sshpass -V && node --version && msmtp --version
