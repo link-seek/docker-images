@@ -4,7 +4,12 @@ failure-threshold: warning
 ignored:
   - DL3008  # apt-get install 未 pin 版本
   - DL3013  # pip install 未 pin 版本
+  - DL3018  # apk add 未 pin 版本（同上）
   - DL3059  # 连续多条 RUN（按层语义拆开有利于缓存）
   - DL4006  # RUN 未 set -o pipefail（有管道的才相关）
   - DL3003  # RUN cd 代替 WORKDIR（builder 阶段临时目录）
   - SC2086  # 变量未加引号（构建期路径为受控常量）
+  - SC2012  # ls 用于受控路径
+  - DL3001  # ssh/ps 等：opencode 镜像内置 sshd 是产品行为
+  - DL3002  # 最后 USER 是 root：容器内以 root 跑是既定设计
+  - DL3027  # apt --version：仅版本打印，无交互
