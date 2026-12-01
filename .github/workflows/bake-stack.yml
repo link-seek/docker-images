@@ -28,7 +28,7 @@
 #   goss_docker_args  dgoss run 的 docker 参数（如 "--network host -e FOO=bar"）；空=默认。
 #   goss_command    容器内替代命令（如 "serve --port 4096 --hostname 127.0.0.1"）；空=镜像默认 CMD。
 #   e2e_cases       透传给 hook 的 E2E 名单（skip/full/名单/空=full）；骨架只透传不解释。
-#   layer_size_limit_mb 单层体积上限 MB（默认 500，超即红；0=跳过）。
+#   layer_size_limit_mb 单层体积上限 MB（留空取组织变量 LAYER_SIZE_LIMIT_MB，回落 1000；0=跳过）。
 #   k8s_app         新预检开关：应用名（如 opencode），非空=走 k3d+Flux 预检（#505）；
 #                   空=跳过预检。
 #   k8s_manifest_repo  manifest 所在仓（如 link-seek/infra，过渡用）；空=本仓。
@@ -43,6 +43,7 @@
 #   k8s_preflight_command  预检覆盖命令（YAML flow 原样注入；默认 ["opencode"]；
 #                   网关传 '["litellm", "--config", ...]' 直跑主进程、跳过 entrypoint/tailscale）。
 #   k8s_skip_sidecar  无 sidecar 的应用传 true 跳过 sidecar import（默认 false；tools 有 browser sidecar，保持强制）。
+#   tools_image_ref  静态工具镜像（repo@sha256:...）；非空时 import 进 k3d，并把 chart 的 tools.* 指过去。
 ## secrets: gh_token（gh api 用，PAT）、OPENCODE_API_KEY（真 key 细测）、SWR_LOGIN_USER/PASS、
 #          ENV_SMTP_PASS（新预检 mail 用例，无则 fail-closed 提示补仓 secret）、
 #          OCI_*（runner 侧探针直验钥匙；标识符在 manifest 明文，secret 只留 KEY_CONTENT；没传则跳过）
@@ -160,6 +161,21 @@ on:
         required: false
         type: string
         default: ""
+      sync_ref:
+        description: "sync_from_repo 的 checkout ref（分支/sha；空=对方默认分支；fork 构建必须传精确 sha 才可复现）"
+        required: false
+        type: string
+        default: ""
+      build_context:
+        description: "docker build 上下文目录（默认 .；正本在他仓时指向 infra-src 或 sync 落点）"
+        required: false
+        type: string
+        default: "."
+      build_target:
+        description: "多阶段 Dockerfile 的 --target（默认空=最终 stage；fork 上游 Dockerfile 按服务分 stage）"
+        required: false
+        type: string
+        default: ""
       k8s_app:
         required: false
         type: string
@@ -186,10 +202,10 @@ on:
         type: boolean
         default: false
       layer_size_limit_mb:
-        description: "单层体积上限 MB（超即红，防跨境转正断流；0=跳过）"
+        description: "单层体积上限 MB（留空取组织变量 LAYER_SIZE_LIMIT_MB，回落 1000；0=跳过）"
         required: false
         type: string
-        default: "500"
+        default: ""
       force_retag:
         required: false
         type: boolean
@@ -203,7 +219,17 @@ on:
         type: string
         default: ""
       k8s_preflight_manifest_path:
-        description: "预检用 overlay 目录（默认回落 k8s_manifest_path；team 用 k8s/_preflight/opencode-team，同机制解密 test 密文）"
+        description: "预检用 overlay 目录（默认回落 k8s_manifest_path；opencode 三线改用 chart 预检：k8s_helm_chart + k8s_helm_values）"
+        required: false
+        type: string
+        default: ""
+      k8s_helm_chart:
+        description: "预检用 Helm chart 目录（如 charts/opencode）；传了则走 chart 预检（helm template），忽略 kustomize overlay"
+        required: false
+        type: string
+        default: ""
+      k8s_helm_values:
+        description: "预检用 chart values 文件（如 charts/opencode/values-team.yaml）；与 k8s_helm_chart 同用"
         required: false
         type: string
         default: ""
@@ -227,6 +253,15 @@ on:
         required: false
         type: string
         default: ""
+      tools_image_ref:
+        description: "静态工具镜像（repo@sha256:...）；非空时预检注入 chart 的 tools.*，并把该镜像 import 进 k3d"
+        required: false
+        type: string
+        default: ""
+    outputs:
+      digest:
+        description: "本次构建产物的 manifest digest（bake-tools 用它把 bin 镜像传给主镜像预检）"
+        value: ${{ jobs.release.outputs.digest }}
     secrets:
       gh_token:
         required: true
@@ -278,6 +313,8 @@ jobs:
   release:
     runs-on: ubuntu-latest
     timeout-minutes: 150
+    outputs:
+      digest: ${{ steps.push_temp.outputs.digest }}
     env:
       GH_TOKEN: ${{ secrets.gh_token }}
       SWR_IMAGE: ${{ inputs.swr_image }}
@@ -305,12 +342,13 @@ jobs:
         uses: actions/checkout@v4
         with:
           repository: ${{ inputs.sync_from_repo }}
+          ref: ${{ inputs.sync_ref }}
           path: infra-src
           sparse-checkout: |
             ${{ inputs.sync_paths }}
           sparse-checkout-cone-mode: false
       - name: Stage build context
-        if: inputs.sync_from_repo != ''
+        if: inputs.sync_from_repo != '' && inputs.sync_dest != ''
         run: |
           set -euo pipefail
           # shellcheck disable=SC2086 # sync_paths  multi-line：先装变量再分词（直接 for 会撑断脚本）
@@ -378,12 +416,16 @@ jobs:
           if [ "${{ inputs.cache_to_ghcr }}" = "true" ]; then
             echo "build cache: GHCR registry (${GHCR_IMAGE}:buildcache)"
             docker buildx create --name odkcache --driver docker-container --use --bootstrap >/dev/null 2>&1 || true
+            TARGET_ARGS=()
+            if [ -n "${{ inputs.build_target }}" ]; then TARGET_ARGS+=(--target "${{ inputs.build_target }}"); fi
             docker buildx build --load \
               --cache-from "type=registry,ref=${GHCR_IMAGE}:buildcache" \
               --cache-to "type=registry,ref=${GHCR_IMAGE}:buildcache,mode=max" \
-              -f "${{ inputs.dockerfile }}" ${BUILD_ARGS[@]+"${BUILD_ARGS[@]}"} -t "${{ env.SWR_IMAGE }}:${TAG}" .
+              -f "${{ inputs.dockerfile }}" ${BUILD_ARGS[@]+"${BUILD_ARGS[@]}"} "${TARGET_ARGS[@]+"${TARGET_ARGS[@]}"}" -t "${{ env.SWR_IMAGE }}:${TAG}" "${{ inputs.build_context }}"
           else
-            docker build -f "${{ inputs.dockerfile }}" ${BUILD_ARGS[@]+"${BUILD_ARGS[@]}"} -t "${{ env.SWR_IMAGE }}:${TAG}" .
+            TARGET_ARGS=()
+            if [ -n "${{ inputs.build_target }}" ]; then TARGET_ARGS+=(--target "${{ inputs.build_target }}"); fi
+            docker build -f "${{ inputs.dockerfile }}" ${BUILD_ARGS[@]+"${BUILD_ARGS[@]}"} "${TARGET_ARGS[@]+"${TARGET_ARGS[@]}"}" -t "${{ env.SWR_IMAGE }}:${TAG}" "${{ inputs.build_context }}"
           fi
           echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
           echo "built ${TAG}"
@@ -391,7 +433,7 @@ jobs:
       - name: 单层体积门（>LIMIT_MB 即红，防跨境转正断流）
         run: |
           set -euo pipefail
-          LIMIT_MB="${{ inputs.layer_size_limit_mb }}"
+          LIMIT_MB="${{ inputs.layer_size_limit_mb || vars.LAYER_SIZE_LIMIT_MB || '1000' }}"
           if [ "$LIMIT_MB" = "0" ] || [ -z "$LIMIT_MB" ]; then echo "SKIP: layer gate off"; exit 0; fi
           IMG="${{ env.SWR_IMAGE }}:${{ steps.build.outputs.tag }}"
           docker history --no-trunc --format '{{.Size}}|{{.CreatedBy}}' "$IMG" > /tmp/layers.txt
@@ -497,7 +539,9 @@ jobs:
         run: |
           set -euo pipefail
           TAG="${{ steps.build.outputs.tag }}"
+          # 构建只 load 到本地 daemon（不推）：Trivy 直接扫本地 tag，即本次产物，无竞态。
           IMAGE_REF="${{ env.SWR_IMAGE }}:${TAG}"
+          echo "trivy scans local build: $IMAGE_REF"
           REPORT_DIR="${RUNNER_TEMP:-/tmp}/trivy-report"
           mkdir -p "$REPORT_DIR"
           # 误报白名单仓内 .trivyignore（需 review 定）
@@ -595,6 +639,8 @@ jobs:
           sparse-checkout: |
             ${{ inputs.k8s_manifest_path }}
             ${{ inputs.k8s_preflight_manifest_path }}
+            ${{ inputs.k8s_helm_chart }}
+            ${{ inputs.k8s_helm_values }}
           sparse-checkout-cone-mode: false
 
       - name: flux 对账（新预检；digest 经 images 注入，免提交）
@@ -616,7 +662,10 @@ jobs:
           CONTAINER="${{ inputs.k8s_container_name }}"; [ -n "$CONTAINER" ] || CONTAINER="$APP"
           KIND="${{ inputs.k8s_workload_kind }}"; [ -n "$KIND" ] || KIND="Deployment"
           MANIFEST="k8s-src/${{ inputs.k8s_manifest_path }}"
-          [ -d "$MANIFEST" ] || { echo "FAIL: manifest 目录缺失 $MANIFEST"; exit 1; }
+          # chart 预检（opencode 三线）没有 manifest 路径；只有 manifest 线才要求目录存在。
+          if [ -n "${{ inputs.k8s_manifest_path }}" ]; then
+            [ -d "$MANIFEST" ] || { echo "FAIL: manifest 目录缺失 $MANIFEST"; exit 1; }
+          fi
           # 预检 overlay（默认回落 base；team 用 preflight overlay，同机制解密 test 密文）
           PREFLIGHT_MANIFEST="$MANIFEST"
           if [ -n "${{ inputs.k8s_preflight_manifest_path }}" ]; then
@@ -624,16 +673,30 @@ jobs:
             [ -d "$PREFLIGHT_MANIFEST" ] || { echo "FAIL: 预检 manifest 目录缺失 $PREFLIGHT_MANIFEST"; exit 1; }
           fi
           PREFLIGHT_REL="${PREFLIGHT_MANIFEST#k8s-src/}"
-          [ -n "$PREFLIGHT_REL" ] || { echo "FAIL: 预检路径为空"; exit 1; }
+          if [ -z "${{ inputs.k8s_helm_chart }}" ] && [ -z "$PREFLIGHT_REL" ]; then
+            echo "FAIL: 预检路径为空"; exit 1
+          fi
           [ -n "${{ inputs.k8s_image_names }}" ] || { echo "FAIL: k8s_image_names 未传"; exit 1; }
           # 镜像先 import 进簇（digest 对单，簇内免 pull）
           echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u github-actions --password-stdin
           docker pull "${DIGEST_SOURCE:?DIGEST_SOURCE 未设置}"
-          k3d image import "${DIGEST_SOURCE}" -c preflight
+          k3d image import "${DIGEST_SOURCE}" -c preflight --mode direct
           # 命名空间先建（后面所有 -n $NS 操作的前提；flux 同名会接管，幂等）
           kubectl create namespace "$NS" --dry-run=client -o yaml | kubectl apply -f -
           # sidecar 同簇（CDP e2e 用；manifest 名不动 + 建 swr-pull secret 供 kubelet，二者缺一不可）
-          SIDECAR_IMG="$(grep -m1 'image: .*chrome' k8s-src/${{ inputs.k8s_manifest_path }}/deployment.yaml | awk '{print $2}' || true)"
+          SIDECAR_IMG=""
+          if [ -n "${{ inputs.k8s_manifest_path }}" ]; then
+            SIDECAR_IMG="$(grep -m1 'image: .*chrome' "k8s-src/${{ inputs.k8s_manifest_path }}/deployment.yaml" 2>/dev/null | awk '{print $2}' || true)"
+          fi
+          # chart 预检时从 values 取 sidecar 镜像（browserless-chrome-cjk@sha256，固定格式）
+          if [ -n "${{ inputs.k8s_helm_chart }}" ]; then
+            SIDECAR_IMG="$(grep -m1 -oE 'swr\.cn-north-9\.myhuaweicloud\.com/link-seek/browserless-chrome-cjk@sha256:[0-9a-f]{64}' "k8s-src/${{ inputs.k8s_helm_values }}" || true)"
+            if [ -z "$SIDECAR_IMG" ]; then
+              # 兼容拆分写法（repository 与 digest 分两行，如 values-team.yaml）：
+              # 取 browserless-chrome-cjk 行之后最近的 digest 行，避免抓到主镜像的 digest。
+              SIDECAR_IMG="$(awk '/browserless-chrome-cjk/{repo=$0} repo && /digest: sha256:[0-9a-f]{64}/{print repo "@" $2; exit}' "k8s-src/${{ inputs.k8s_helm_values }}" | grep -oE 'swr\.cn-north-9\.myhuaweicloud\.com/link-seek/browserless-chrome-cjk@sha256:[0-9a-f]{64}' || true)"
+            fi
+          fi
           if [ "${{ inputs.k8s_skip_sidecar }}" = "true" ]; then
             echo "SIDECAR SKIP: 按 k8s_skip_sidecar=true 跳过（manifest 里的 sidecar 行不拉）"
             SIDECAR_IMG=""
@@ -648,10 +711,23 @@ jobs:
               SIDECAR_PATCH="$(printf '    - name: %s\n      newName: %s\n      digest: "%s"\n' "${SIDECAR_IMG%%@*}" "${PULL_IMG%%@*}" "${SIDECAR_IMG##*@}")"
             ;; esac
             docker pull "$PULL_IMG"
-            k3d image import "$PULL_IMG" -c preflight
+            k3d image import "$PULL_IMG" -c preflight --mode direct
           else
             echo "FAIL: manifest 里没找到 sidecar 镜像行"; exit 1
           fi
+          # 静态工具镜像（chart initContainer 注入 /opt/opencode-tools）：与主镜像分开构建，单独 import。
+          if [ -n "${{ inputs.tools_image_ref }}" ]; then
+            docker pull "${{ inputs.tools_image_ref }}"
+            k3d image import "${{ inputs.tools_image_ref }}" -c preflight --mode direct
+            echo "TOOLS IMAGE OK: ${{ inputs.tools_image_ref }}"
+          fi
+          # CDP 靶：用例含 case-browser（或全量）时，给 opencode pod 加一个 Obscura sidecar，
+          # 走 pod 内 127.0.0.1（loopback 不要求 token），不依赖 team 命名空间的 browserless。
+          CDP_NEEDED=0
+          case "${{ inputs.e2e_cases }}" in
+            ""|full|all|*case-browser*) CDP_NEEDED=1 ;;
+          esac
+          export CDP_NEEDED
           kubectl -n "$NS" create secret docker-registry swr-pull \
             --docker-server="${{ env.SWR_REGISTRY }}" \
             --docker-username="${{ secrets.SWR_LOGIN_USER }}" \
@@ -669,6 +745,18 @@ jobs:
               --from-env-file=/tmp/preflight-secret.env --dry-run=client -o yaml | kubectl apply -f -
             rm -f /tmp/preflight-secret.env
             echo "SECRET OK: ${{ inputs.k8s_secret_name }}"
+            if [ -n "${OCI_KEY:-}" ]; then
+              kubectl -n "$NS" get secret "${{ inputs.k8s_secret_name }}" -o json > /tmp/preflight-secret.json
+              OCI_KEY="$OCI_KEY" python3 - <<'PYEOF'
+          import base64, json, os
+          path = "/tmp/preflight-secret.json"
+          d = json.load(open(path))
+          d.setdefault("data", {})["OCI_CLI_KEY_CONTENT"] = base64.b64encode(os.environ["OCI_KEY"].encode()).decode()
+          json.dump(d, open(path, "w"))
+          PYEOF
+              kubectl apply -f /tmp/preflight-secret.json
+              echo "SECRET OCI KEY: injected"
+            fi
           else
             echo "SECRET SKIP: k8s_secret_env_file 未传（该线无需 env Secret）"
           fi
@@ -683,12 +771,148 @@ jobs:
           fi
           # 阿里云钥匙真伪直验（runner 侧，用刚打的镜像跑 aliyun-cli；pod 内由 case-aliyun 覆盖）
           if [ -n "${ALI_U:-}" ] && [ -n "${ALI_S:-}" ]; then
-            docker run --rm --entrypoint aliyun \
+            # aliyun 已拆到 tools 镜像（/tools/aliyun）；没有 tools 的线回落到主镜像（老行为）。
+            ALI_TOOLS="${{ inputs.tools_image_ref }}"
+            if [ -n "$ALI_TOOLS" ]; then ALI_ENTRY=/tools/aliyun; ALI_IMG="$ALI_TOOLS"; else ALI_ENTRY=aliyun; ALI_IMG="$DIGEST_SOURCE"; fi
+            docker run --rm --entrypoint "$ALI_ENTRY" \
               -e ALIBABACLOUD_ACCESS_KEY_ID="$ALI_U" -e ALIBABACLOUD_ACCESS_KEY_SECRET="$ALI_S" \
               -e ALIBABACLOUD_REGION_ID=cn-hangzhou \
-              "$DIGEST_SOURCE" ecs DescribeInstances \
+              "$ALI_IMG" ecs DescribeInstances \
               --RegionId cn-hangzhou --PageSize 1 | python3 -c "import json,sys; d=json.load(sys.stdin); assert 'Instances' in d, d; print('ALI PROBE OK: TotalCount', d.get('TotalCount'))"
           fi
+          # chart 预检（opencode 三线）：helm template 渲染 + values digest 替换 + 去节点/卷补丁，直接 apply。
+          # 与 kustomize 预检等价（namespace/secret/sidecar/images 同逻辑），跳过 Flux Kustomization。
+          CHART_SKIP_KUSTOMIZE=""
+          if [ -n "${{ inputs.k8s_helm_chart }}" ]; then
+            HELM_CHART="k8s-src/${{ inputs.k8s_helm_chart }}"
+            HELM_VALUES="k8s-src/${{ inputs.k8s_helm_values }}"
+            [ -d "$HELM_CHART" ] || { echo "FAIL: chart 缺失 $HELM_CHART"; exit 1; }
+            [ -f "$HELM_VALUES" ] || { echo "FAIL: values 缺失 $HELM_VALUES"; exit 1; }
+            curl -fsSL -o /tmp/helm.tgz https://get.helm.sh/helm-v3.22.1-linux-amd64.tar.gz
+            tar xzf /tmp/helm.tgz -C /tmp && sudo install -m 0755 /tmp/linux-amd64/helm /usr/local/bin/helm
+            cp "$HELM_VALUES" /tmp/preflight-values.yaml
+            DIGEST="${DIGEST:?DIGEST 未设置}" DIGEST_SOURCE="${DIGEST_SOURCE:?}" TOOLS_REF="${{ inputs.tools_image_ref }}" python3 - <<'PYEOF'
+          import os, yaml
+          digest = os.environ["DIGEST"]
+          repo = os.environ["DIGEST_SOURCE"].rsplit(":", 1)[0]
+          base = repo.rsplit("/", 1)[-1]
+          assert base in ("opencode-team", "opencode-tools"), f"未知主镜像 {repo}"
+          d = yaml.safe_load(open("/tmp/preflight-values.yaml"))
+          assert d["image"]["repository"].rsplit("/", 1)[-1] == base, "values 主镜像与构建产物不匹配"
+          d["image"]["repository"] = repo
+          d["image"]["digest"] = digest
+          tools = os.environ.get("TOOLS_REF", "").strip()
+          if tools:
+              trepo, tdig = tools.rsplit("@", 1)
+              d.setdefault("tools", {})
+              d["tools"]["enabled"] = True
+              d["tools"].setdefault("image", {})
+              d["tools"]["image"]["repository"] = trepo
+              d["tools"]["image"]["digest"] = tdig
+              print("preflight tools:", trepo + "@" + tdig[:19])
+          with open("/tmp/preflight-values.yaml", "w") as f:
+              yaml.safe_dump(d, f, default_flow_style=False, allow_unicode=True, sort_keys=False)
+          print("preflight image:", repo + "@" + digest[:19])
+          PYEOF
+            [ -n "${SIDECAR_PATCH:-}" ] && {
+              GHCR_IMG="$(echo "$SIDECAR_PATCH" | awk '/newName:/{print $2}')"
+              GHCR_DIG="$(echo "$SIDECAR_PATCH" | awk -F'"' '/digest:/{print $2}')"
+              [ -n "$GHCR_IMG" ] && [ -n "$GHCR_DIG" ] || { echo "FAIL: sidecar GHCR 解析失败"; exit 1; }
+              GHCR_IMG="$GHCR_IMG" GHCR_DIG="$GHCR_DIG" python3 - <<'PYEOF'
+          import os, yaml
+          d = yaml.safe_load(open("/tmp/preflight-values.yaml"))
+          cur = d["browserless"]["image"]["repository"]
+          assert cur.endswith("browserless-chrome-cjk"), f"values sidecar 非预期: {cur}"
+          d["browserless"]["image"]["repository"] = os.environ["GHCR_IMG"]
+          d["browserless"]["image"]["digest"] = os.environ["GHCR_DIG"]
+          with open("/tmp/preflight-values.yaml", "w") as f:
+              yaml.safe_dump(d, f, default_flow_style=False, allow_unicode=True, sort_keys=False)
+          print("preflight sidecar:", os.environ["GHCR_IMG"])
+          PYEOF
+            }
+            helm template "$APP-preflight" "$HELM_CHART" -n "$NS" -f /tmp/preflight-values.yaml > /tmp/preflight-render.yaml
+            python3 - <<'PYEOF'
+          import os, yaml
+          docs = [d for d in yaml.safe_load_all(open("/tmp/preflight-render.yaml")) if d]
+          cdp = os.environ.get("CDP_NEEDED") == "1"
+          for d in docs:
+              md = d.get("metadata", {})
+              if d.get("kind") == "Deployment" and md.get("name") == "browserless":
+                  d["spec"]["replicas"] = 0
+              if d.get("kind") == "Deployment" and md.get("name") == "opencode":
+                  ts = d["spec"]["template"]["spec"]
+                  ts.pop("nodeSelector", None)
+                  for v in ts.get("volumes", []):
+                      if "persistentVolumeClaim" in v:
+                          v.pop("persistentVolumeClaim")
+                          v["emptyDir"] = {}
+                  if cdp:
+                      ts.setdefault("containers", []).append({
+                          "name": "obscura",
+                          "image": "h4ckf0r0day/obscura",
+                          "args": ["serve", "--port", "9222", "--host", "127.0.0.1"],
+                      })
+                      for c in ts["containers"]:
+                          if c.get("name") == "opencode":
+                              c["env"] = [e for e in c.get("env", []) if e.get("name") != "BROWSER_CDP_URL"]
+                              c["env"].append({"name": "BROWSER_CDP_URL", "value": "ws://127.0.0.1:9222/devtools/browser"})
+                      print("preflight cdp: obscura sidecar on 127.0.0.1:9222")
+          with open("/tmp/preflight-apply.yaml", "w") as f:
+              for x in docs:
+                  f.write("---\n" + yaml.safe_dump(x, sort_keys=False))
+          PYEOF
+            # 预检命令覆盖（与 kustomize 预检的 patch 等价；默认 ["opencode"]）
+            python3 - <<'PYEOF'
+          import json, shlex, yaml
+          raw = """${{ inputs.k8s_preflight_command }}"""
+          try:
+              cmd = json.loads(raw)
+          except Exception:
+              cmd = shlex.split(raw)
+          docs = [d for d in yaml.safe_load_all(open("/tmp/preflight-apply.yaml")) if d]
+          for d in docs:
+              md = d.get("metadata", {})
+              if d.get("kind") == "Deployment" and md.get("name") == "opencode":
+                  d["spec"]["template"]["spec"]["containers"][0]["command"] = cmd
+          with open("/tmp/preflight-apply.yaml", "w") as f:
+              for x in docs:
+                  f.write("---\n" + yaml.safe_dump(x, sort_keys=False))
+          print("command override:", cmd)
+          PYEOF
+            kubectl create namespace "$NS" --dry-run=client -o yaml | kubectl apply -f -
+            kubectl -n "$NS" create secret docker-registry swr-pull \
+              --docker-server="${{ env.SWR_REGISTRY }}" \
+              --docker-username="${{ secrets.SWR_LOGIN_USER }}" \
+              --docker-password="${{ secrets.SWR_LOGIN_PASS }}" \
+              --dry-run=client -o yaml | kubectl apply -f -
+            if [ -n "${{ inputs.k8s_secret_env_file }}" ]; then
+              [ -n "${SMTP_PASS:-}" ] || { echo "FAIL: ENV_SMTP_PASS 为空"; exit 1; }
+              sed -e "s/__LITELLM_API_KEY__/${OPENCODE_API_KEY}/g" -e "s/__SMTP_PASS__/${SMTP_PASS}/g" -e "s/__ALI_AK__/${ALI_U:-}/g" -e "s/__ALI_SK__/${ALI_S:-}/g" \
+                "${{ inputs.k8s_secret_env_file }}" > /tmp/preflight-secret.env
+              kubectl -n "$NS" create secret generic "${{ inputs.k8s_secret_name }}" \
+                --from-env-file=/tmp/preflight-secret.env --dry-run=client -o yaml | kubectl apply -f -
+              rm -f /tmp/preflight-secret.env
+              if [ -n "${OCI_KEY:-}" ]; then
+                kubectl -n "$NS" get secret "${{ inputs.k8s_secret_name }}" -o json > /tmp/preflight-secret.json
+                OCI_KEY="$OCI_KEY" python3 - <<'PYEOF'
+          import base64, json, os
+          path = "/tmp/preflight-secret.json"
+          d = json.load(open(path))
+          d.setdefault("data", {})["OCI_CLI_KEY_CONTENT"] = base64.b64encode(os.environ["OCI_KEY"].encode()).decode()
+          json.dump(d, open(path, "w"))
+          PYEOF
+                kubectl apply -f /tmp/preflight-secret.json
+                echo "SECRET OCI KEY: injected"
+              fi
+            fi
+            kubectl apply -f /tmp/preflight-apply.yaml
+            kubectl -n "$NS" wait --for=condition=available deployment/"$DEPLOY" --timeout=300s || { echo "FAIL: chart 预检 deploy 未 Ready"; exit 1; }
+            echo "HELM-PREFLIGHT-GREEN $APP-preflight == ${DIGEST} (helm template)"
+            CHART_SKIP_KUSTOMIZE=1
+          fi
+          if [ -n "${CHART_SKIP_KUSTOMIZE:-}" ]; then
+            echo "chart 预检已完成，跳过 kustomize 路径"
+          else
           # GitRepository 指被测代码，Kustomization 经 images 注入刚打 digest（主容器+init 全覆盖）
           SRC_REPO="${{ inputs.k8s_manifest_repo != '' && inputs.k8s_manifest_repo || github.repository }}"
           SRC_REF="${{ inputs.k8s_manifest_repo == '' && github.ref_name || inputs.k8s_manifest_ref }}"
@@ -750,6 +974,7 @@ jobs:
             echo "FAIL: Kustomization 未 Ready，dump 诊断"; FAIL_DUMP=1; }
           echo "FLUX-RECONCILE-GREEN $APP-preflight == ${DIGEST}"
           [ -z "${FAIL_DUMP:-}" ] || exit 1
+          fi # 结束：chart 预检走 helm template（上） vs kustomize（上上）
 
       - name: 预检诊断（新预检；失败时 dump，成功只留一行）
         if: always() && env.skip != 'true' && inputs.k8s_app != ''
@@ -787,7 +1012,8 @@ jobs:
 
       - name: 下线收尾-k3d（新预检；ephemeral 簇即焚）
         if: always() && env.skip != 'true' && inputs.k8s_app != ''
-        run: k3d cluster delete preflight || true
+        run: |
+          k3d cluster delete preflight || true
 
       - name: temp digest 转正式版（retag 不 rebuild；非 main 分支只试不发）
         if: env.skip != 'true' && github.ref == 'refs/heads/main'

@@ -14,29 +14,13 @@ command:
     exec: "node --version"
     exit-status: 0
 
-  gh:
-    exec: "gh --version"
-    exit-status: 0
-
   agent-browser:
     exec: "agent-browser --version"
     exit-status: 0
 
-  tailscale:
-    exec: "tailscale version"
-    exit-status: 0
-
-  tailscaled:
-    exec: "tailscaled --version"
-    exit-status: 0
-
-  kubectl:
-    exec: "kubectl version --client"
-    exit-status: 0
-
-  flux:
-    exec: "flux --version"
-    exit-status: 0
+  # gh / tailscale / tailscaled / kubectl / flux / tssh 已拆到 opencode-tools-bin，
+  # 由 chart 的 initContainer 注入；它们的版本与 dry-run 行为由
+  # docker/opencode-tools-bin/fine-test.sh 和 e2e case-ssh 覆盖，这里不再断言。
 
   send-mail:
     exec: "send-mail --help"
@@ -69,37 +53,25 @@ command:
     timeout: 30000
     stdout:
       - 'TLS-OK'
-  tssh:
-    exec: "tssh --help"
+  cloudrobo-cli:
+    exec: "cloudrobo --version"
     exit-status: 0
     stdout:
-      - 'tssh'
+      - 'cloudrobo, version'
 
-  tssh-no-key:
-    exec: "env TSSH_KEY=/tmp/definitely-missing-tssh-key tssh dummyhost -- echo hi"
-    exit-status: 2
-    stderr:
-      - '缺少私钥'
-
-  tssh-dry-run-opts:
-    exec: "ssh-keygen -t ed25519 -N '' -f /tmp/goss-tssh-key -q && TSSH_KEY=/tmp/goss-tssh-key tssh --dry-run somehost -- echo hi"
+  cloudrobo-groups:
+    exec: "cloudrobo --help"
     exit-status: 0
     stdout:
-      - 'BatchMode=yes'
-      - 'PasswordAuthentication=no'
-      - 'IdentitiesOnly=yes'
-      - 'StrictHostKeyChecking=accept-new'
-      - 'ConnectTimeout=10'
-      - '-p 22'
+      - 'workspace'
+      - 'robot'
+      - 'config'
 
-  tssh-dry-run-port:
-    # 自备 key：goss 用例间不共享 /tmp 状态（并行度不可假设）
-    exec: "ssh-keygen -t ed25519 -N '' -f /tmp/goss-tssh-key2 -q && TSSH_KEY=/tmp/goss-tssh-key2 tssh -p 2222 --dry-run somehost -- uptime"
+  cloudrobo-sdk:
+    exec: "python3 -c \"from cloudrobo_core.sdk import Config, HttpClient; Config(); print('sdk-ok')\""
     exit-status: 0
     stdout:
-      - '-p 2222'
-
-
+      - 'sdk-ok'
 
   md2html:
     exec: "python3 /usr/local/lib/send-mail/md2html.py"
@@ -120,8 +92,8 @@ command:
     stdout:
       - 'removed'
 
-  mem-pin-versioned:
-    exec: "grep -E '\"opencode-mem@[0-9]+\\.[0-9]+\\.[0-9]+\"' /root/.config/opencode/opencode.json"
+  cognee-file-plugin:
+    exec: "grep -q 'id: \"cognee\"' /.opencode/plugins/cognee/index.ts"
     exit-status: 0
 
   design-mcp-wired:
@@ -171,10 +143,8 @@ file:
     exists: true
 
 
-  /root/.config/opencode/opencode-mem.jsonc:
+  /.opencode/plugins/cognee/index.ts:
     exists: true
-    contents:
-      - '/"autoUpdate": *false/'
 
   /proc/1/cmdline:
     exists: true

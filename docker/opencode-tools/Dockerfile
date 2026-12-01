@@ -1,13 +1,15 @@
-# opencode-tools（glibc 线）：官方 opencode 二进制 + 自研工具层 + 记忆插件烘焙
+# opencode-tools（glibc 线）：opencode 运行时（基础 OS + node/python + 官方二进制）+ 记忆插件烘焙。
+# 静态 CLI（gh/aliyun/hcloud/kubectl/flux/tailscale/tssh）不在这里：它们由
+# docker/opencode-tools-bin 单独发版，chart 的 initContainer 拷进 /opt/opencode-tools 并前置 PATH。
+# 这样工具升版不重建本镜像，opencode 升版不重建工具。
 # 用法：docker build --build-arg OPENCODE_TAG=<版本> -f docker/opencode-tools/Dockerfile -t <镜像> .
-# 背景：官方 ghcr.io/anomalyco/opencode 镜像是 Alpine/musl，opencode-mem 的
-# onnxruntime/turso 原生件缺 fcntl64 起不来（实测）。此文件改走 ubuntu:24.04 +
-# 官方 release 二进制（opencode.ai/files/bin，非 GHCR），glibc 全兼容。
+# 背景：官方 ghcr.io/anomalyco/opencode 镜像是 Alpine/musl，原生件兼容性差。
+# 此文件改走 ubuntu:24.04 + 官方 release 二进制（opencode.ai/files/bin，非 GHCR）。
 # 二进制版本线：v2 tag 有 release 资产（x64/arm64，x64 取 baseline 最大兼容，随 brew 配方）。
-# 版本 pin：OPENCODE_TAG（dispatch 传参）+ opencode-mem（只 Dockerfile 的 ARG 一处定义，构建时注入 jsonc，见下）。
+# 版本 pin：OPENCODE_TAG（dispatch 传参）+ opencode-cognee（只 Dockerfile 的 ARG 一处定义，构建时注入 jsonc，见下）。
 # 注意：CI 全按 dispatch 必填参数构建，从不读这里的默认值；默认值只给本地 docker build 兜底。
 # 审计靠 bake run 日志（tag/digest），不在仓里记版本。
-ARG OPENCODE_TAG=2.3.0
+ARG OPENCODE_TAG=2.4.3
 
 # --- open-design MCP server 从 git main 构建（含 PR #114「远程 CDP 浏览器」能力；npm 最新 0.4.0 未含）---
 # 产物 out/index.js 由 esbuild 打成自包含 CJS（core + puppeteer-core 全 bundle），
@@ -32,7 +34,7 @@ RUN git clone https://github.com/feimacode/open-design-agent-kit /src \
 
 # 底座 digest pin（2026-10-18，ubuntu 24.04 当日最新 manifest list，不断 arm 兼容）。
 # 行为=digest：重打即刷新底座；bump=改这行发 PR。
-FROM ubuntu:24.04@sha256:68ee22004a9109b44973313b02ff7b1de250f1de0f5ecb628d73f579aaff33ac
+FROM ubuntu:24.04@sha256:562111b88caa79c71391c0c4d3c2114a7d5c35915c20561fd893cb1e07929e6b
 
 USER root
 SHELL ["/bin/bash", "-c"]
@@ -44,7 +46,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends --only-upgrade 
  && apt --version
 
 # 基础运行时（放最前：裸 ubuntu 连 curl 都没有，后面所有下载都靠它）：
-# node22（npx/wrangler/agent-browser 要 node>=22，Ubuntu 自带 node18 不可用，
+# node24（wrangler 要 >=22.12、agent-browser 要 >=22；Ubuntu 自带 node18 不可用，
 # 走 NodeSource，与 Dockerfile.runner 同 pattern）+ python+pip + git + ssh(+sshpass) + msmtp + gnupg
 # sshpass 走密码认证（目标机只有密码、没铺 key 时用）；只在 universe，底座默认源已含。
 RUN apt-get update && apt-get install -y --no-install-recommends \
@@ -52,7 +54,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     && rm -rf /var/lib/apt/lists/* \
     && mkdir -p /etc/apt/keyrings \
     && curl -fsSL https://deb.nodesource.com/gpgkey/nodesource-repo.gpg.key | gpg --dearmor -o /etc/apt/keyrings/nodesource.gpg \
-    && echo "deb [signed-by=/etc/apt/keyrings/nodesource.gpg] https://deb.nodesource.com/node_22.x nodistro main" > /etc/apt/sources.list.d/nodesource.list \
+    && echo "deb [signed-by=/etc/apt/keyrings/nodesource.gpg] https://deb.nodesource.com/node_24.x nodistro main" > /etc/apt/sources.list.d/nodesource.list \
     && apt-get update && apt-get install -y --no-install-recommends nodejs \
     && rm -rf /var/lib/apt/lists/* \
  && git --version && ssh -V && sshpass -V && node --version && msmtp --version
@@ -81,46 +83,15 @@ RUN ARCH="$(uname -m)"; case "$ARCH" in \
  && opencode --version
 
 # （基础运行时已在上一步装好：curl/git/python/ssh/msmtp/node，供下面各工具下载校验）
+# 静态 CLI 已拆到 opencode-tools-bin（initContainer 注入 /opt/opencode-tools），这里只留运行时型工具。
 
 # 版本 pin（沿用 Dockerfile.tools 验证过的版本）
-ARG GH_VERSION=2.103.3
-ARG ALIYUN_VERSION=3.5.2
-ARG OCI_SPEC=oci-cli==3.97.0
-ARG AGENT_BROWSER_VERSION=0.41.0
-ARG TAILSCALE_VERSION=1.102.4
-ARG KUBECTL_VERSION=1.37.2
-ARG FLUX_VERSION=2.10.0
-
-# gh：官方 tarball（Go 静态二进制）
-RUN ARCH="$(uname -m)"; case "$ARCH" in x86_64) GH_ARCH=amd64;; aarch64) GH_ARCH=arm64;; *) echo "unsupported arch $ARCH" && exit 1;; esac \
- && curl -fsSL -o /tmp/gh.tar.gz \
-      "https://github.com/cli/cli/releases/download/v${GH_VERSION}/gh_${GH_VERSION}_linux_${GH_ARCH}.tar.gz" \
- && tar -xzf /tmp/gh.tar.gz -C /tmp \
- && mv "/tmp/gh_${GH_VERSION}_linux_${GH_ARCH}/bin/gh" /usr/local/bin/gh \
- && rm -rf /tmp/gh.tar.gz "/tmp/gh_${GH_VERSION}_linux_${GH_ARCH}" \
- && gh --version
-
-# aliyun CLI v3：官方 tarball
-RUN ARCH="$(uname -m)"; case "$ARCH" in x86_64) ALIYUN_ARCH=amd64;; aarch64) ALIYUN_ARCH=arm64;; *) echo "unsupported arch $ARCH" && exit 1;; esac \
- && curl -fsSL -o /tmp/aliyun.tgz \
-      "https://github.com/aliyun/aliyun-cli/releases/download/v${ALIYUN_VERSION}/aliyun-cli-linux-${ALIYUN_VERSION}-${ALIYUN_ARCH}.tgz" \
- && tar -xzf /tmp/aliyun.tgz -C /tmp \
- && mv /tmp/aliyun /usr/local/bin/aliyun \
- && rm -f /tmp/aliyun.tgz \
- && aliyun --version
-
-# hcloud（华为云 KooCLI）：官方 OBS latest 直链
-RUN ARCH="$(uname -m)"; case "$ARCH" in x86_64) HCLOUD_ARCH=amd64;; aarch64) HCLOUD_ARCH=arm64;; *) echo "unsupported arch $ARCH" && exit 1;; esac \
- && curl -fsSL -o /tmp/hcloud.tgz \
-      "https://ap-southeast-3-hwcloudcli.obs.ap-southeast-3.myhuaweicloud.com/cli/latest/huaweicloud-cli-linux-${HCLOUD_ARCH}.tar.gz" \
- && tar -xzf /tmp/hcloud.tgz -C /tmp \
- && mv /tmp/hcloud /usr/local/bin/hcloud \
- && rm -f /tmp/hcloud.tgz \
- && printf 'y\n' | hcloud version
+ARG OCI_SPEC=oci-cli==3.97.1
+ARG AGENT_BROWSER_VERSION=0.45.0
 
 # oci-cli + markitdown：pip（Oracle/微软官方 PyPI）
 # certifi 钉死（CVE GHSA-6q48：旧版 bundle 已沦陷中间 CA，Trivy CRITICAL 门）
-RUN pip3 install --no-cache-dir --break-system-packages "${OCI_SPEC}" "certifi==2026.10.23" \
+RUN pip3 install --no-cache-dir --break-system-packages "${OCI_SPEC}" "certifi==2026.11.20" \
  && oci --version
 RUN pip3 install --no-cache-dir --break-system-packages markitdown==0.1.9 \
  && markitdown --version
@@ -132,10 +103,10 @@ RUN pip3 install --no-cache-dir --break-system-packages --upgrade "cryptography=
  && oci --version
 
 # wrangler + agent-browser + lmnr-cli：npm 全局
-RUN npm install -g wrangler@4.167.0 \
+RUN npm install -g wrangler@4.169.1 \
  && wrangler --version \
  && npm cache clean --force && rm -rf /root/.npm
-RUN npm install -g "agent-browser@${AGENT_BROWSER_VERSION}" lmnr-cli \
+RUN npm install -g "agent-browser@${AGENT_BROWSER_VERSION}" lmnr-cli@0.5.10 \
  && agent-browser --version \
  && npm cache clean --force && rm -rf /root/.npm
 
@@ -151,33 +122,6 @@ RUN npm install -g /tmp/odk-mcp.tgz \
  && rm -f /tmp/odk-mcp.tgz \
  && npm cache clean --force && rm -rf /root/.npm /tmp/*
 
-# tailscale：官方静态二进制（tailscale + tailscaled；userspace 模式无需 /dev/net/tun / NET_ADMIN）
-RUN ARCH="$(uname -m)"; case "$ARCH" in x86_64) TS_ARCH=amd64;; aarch64) TS_ARCH=arm64;; *) echo "unsupported arch $ARCH" && exit 1;; esac \
- && curl -fsSL -o /tmp/tailscale.tgz \
-      "https://pkgs.tailscale.com/stable/tailscale_${TAILSCALE_VERSION}_${TS_ARCH}.tgz" \
- && tar -xzf /tmp/tailscale.tgz -C /tmp \
- && mv "/tmp/tailscale_${TAILSCALE_VERSION}_${TS_ARCH}/tailscale" /usr/local/bin/tailscale \
- && mv "/tmp/tailscale_${TAILSCALE_VERSION}_${TS_ARCH}/tailscaled" /usr/local/bin/tailscaled \
- && rm -rf /tmp/tailscale.tgz "/tmp/tailscale_${TAILSCALE_VERSION}_${TS_ARCH}" \
- && tailscale version
-
-# kubectl：官方 release 二进制（breakglass/排障常驻；与集群版本对齐）
-RUN ARCH="$(uname -m)"; case "$ARCH" in x86_64) KUBECTL_ARCH=amd64;; aarch64) KUBECTL_ARCH=arm64;; *) echo "unsupported arch $ARCH" && exit 1;; esac \
- && curl -fsSLo /usr/local/bin/kubectl \
-      "https://dl.k8s.io/release/v${KUBECTL_VERSION}/bin/linux/${KUBECTL_ARCH}/kubectl" \
- && chmod +x /usr/local/bin/kubectl \
- && kubectl version --client
-
-# flux：官方 GitHub release 二进制（与控制器 v2.10.0 同版；自验 rollout 去 HW21 跳板）
-RUN ARCH="$(uname -m)"; case "$ARCH" in x86_64) FLUX_ARCH=amd64;; aarch64) FLUX_ARCH=arm64;; *) echo "unsupported arch $ARCH" && exit 1;; esac \
- && curl -fsSL -o /tmp/flux.tar.gz \
-      "https://github.com/fluxcd/flux2/releases/download/v${FLUX_VERSION}/flux_${FLUX_VERSION}_linux_${FLUX_ARCH}.tar.gz" \
- && tar -xzf /tmp/flux.tar.gz -C /tmp \
- && mv /tmp/flux /usr/local/bin/flux \
- && chmod +x /usr/local/bin/flux \
- && rm -f /tmp/flux.tar.gz \
- && flux --version
-
 # kit 的 check/export 走远程浏览器（CDP；上游 #114 已合；feimacode/open-design-agent-kit）。
 # 接线：OPEN_DESIGN_BROWSER_URL（DevTools HTTP endpoint，如 http://browserless.<ns>.svc:3000，
 # 部署侧由 puppeteer.connect({browserURL}) 读取 /json/version 后连其 webSocketDebuggerUrl）。
@@ -185,21 +129,25 @@ RUN ARCH="$(uname -m)"; case "$ARCH" in x86_64) FLUX_ARCH=amd64;; aarch64) FLUX_
 # 部署侧必须保证 browserless 可达且其 EXTERNAL 指向可路由地址（否则 /json/version 返回 ws://0.0.0.0 连不上）。
 
 # 非涉密默认配置烘入镜像（各机器行为一致；密钥仍走 env/挂载，不进镜像）：
-# - opencode.jsonc：模型走 LiteLLM 网关 + plugins pin 死 opencode-mem
-# - opencode-mem.jsonc：记忆插件配置（storagePath 钉 prod-data 卷，密钥全走 env://）
+# - opencode.jsonc：模型走 LiteLLM 网关 + plugins pin 死 opencode-cognee
 # - AGENTS.md：agent 使用说明（含记忆系统规约）
 # 注意：部署侧不要再挂载这些文件，否则会盖住烘入的版本。
 # 注意：源文件叫 opencode.jsonc（保留注释），但必须落盘为 opencode.json——
 # 2.1.4 实测 daemon 只读 opencode.json，.jsonc 同内容零命中（debug config 0 结果）。
-COPY docker/_shared/opencode-mem.jsonc /root/.config/opencode/
 COPY docker/opencode-tools/AGENTS.md /root/.config/opencode/
 COPY docker/opencode-tools/opencode.jsonc /root/.config/opencode/opencode.json
-# opencode-mem 插件本体烘入（约 600MB natives；构建机一次下载，运行免下）。
-# 单源头落位：ARG 是唯一版本号来源——先把 jsonc 占位符注入成实值（注入失败直接红），再按同一值 install。
-ARG OPENCODE_MEM_VERSION=2.41.1
-RUN sed -i "s/__OPENCODE_MEM_VERSION__/${OPENCODE_MEM_VERSION}/" /root/.config/opencode/opencode.json \
- && grep -q "\"opencode-mem@${OPENCODE_MEM_VERSION}\"" /root/.config/opencode/opencode.json \
- && opencode plugin add "opencode-mem@${OPENCODE_MEM_VERSION}" \
+# opencode-cognee 插件烘入（纯 TS，零 runtime 依赖；每用户数据集 + REST）。
+# OpenCode 只扫描 ~/.config/opencode/{plugin,plugins}/*.{ts,js} 作为文件插件；
+# 插件从 git tag tarball 安装（含 index.ts + lib.ts； OpenCode/bun 解析相对导入）。
+ARG OPENCODE_COGNEE_VERSION=0.5.0
+RUN curl -fsSL -o /tmp/cognee.tgz \
+      "https://github.com/link-seek/opencode-cognee/archive/refs/tags/v${OPENCODE_COGNEE_VERSION}.tar.gz" \
+ && tar -xzf /tmp/cognee.tgz -C /tmp \
+ && mkdir -p /.opencode/plugins/cognee \
+ && cp "/tmp/opencode-cognee-${OPENCODE_COGNEE_VERSION}/.opencode/plugins/cognee/index.ts" "/tmp/opencode-cognee-${OPENCODE_COGNEE_VERSION}/.opencode/plugins/cognee/lib.ts" /.opencode/plugins/cognee/ \
+ && grep -q 'id: "cognee"' /.opencode/plugins/cognee/index.ts \
+ && grep -q 'safeDatasetName' /.opencode/plugins/cognee/lib.ts \
+ && rm -rf /tmp/cognee.tgz "/tmp/opencode-cognee-${OPENCODE_COGNEE_VERSION}" \
  && npm cache clean --force && rm -rf /root/.npm /tmp/opencode-* 2>/dev/null; opencode --version
 # - send-mail：msmtp 薄包装（配置全走 SMTP_* 环境变量）
 # - fetch-mail：IMAP 只读薄客户端（标准库 imaplib；IMAP_* 缺省回落 SMTP_*，163 收发共用授权码）
@@ -207,14 +155,35 @@ RUN sed -i "s/__OPENCODE_MEM_VERSION__/${OPENCODE_MEM_VERSION}/" /root/.config/o
 COPY docker/_shared/send-mail.sh /usr/local/bin/send-mail
 COPY docker/_shared/fetch-mail.py /usr/local/bin/fetch-mail
 COPY docker/_shared/md2html.py /usr/local/lib/send-mail/md2html.py
-COPY docker/opencode-tools/tssh.sh /usr/local/bin/tssh
 # send-mail -m 烘焙依赖（社区标准配方；goss 转换冒烟不过则不发版）
-ARG MD_DEPS="markdown==3.7 premailer==3.10.0"
+ARG MD_DEPS="markdown==3.11.4 premailer==3.10.0"
 RUN pip3 install --no-cache-dir --break-system-packages $MD_DEPS \
  && python3 -c "import markdown, premailer; print('md-ok')"
-RUN chmod +x /usr/local/bin/send-mail /usr/local/bin/fetch-mail /usr/local/bin/tssh && send-mail --help >/dev/null \
+# CloudRobo 控制面 CLI + Python SDK（具身智能平台；Apache-2.0，PyPI 公开包）：
+# - 按需装 9 个控制面子包，不装 hw-cloudrobo-r2c / hw-cloudrobo-ingestion：
+#   ingestion 强依赖 r2c[client]（Zenoh/opencv 数据面 ~400M），会把 numpy 2.5.5
+#   降到 <2.5、cryptography 50.0.2 降到 <46，重引入 CVE-2026-26007；
+#   R2C/回流走边缘侧运行时拉取，不进镜像。
+# - 版本 pin：ARG CLOUDROBO_VERSION 单源头；bump=改这行发 PR（goss 断言只认前缀，不两处手抄版本）。
+# - crypto 守卫：此层之后 cryptography 主版本必须 >=46（CVE-2026-26007 修在 46.0.5），
+#   防新增依赖静默降级；oci 必须可用（双冒烟）。
+ARG CLOUDROBO_VERSION=0.3.0
+RUN pip3 install --no-cache-dir --break-system-packages \
+      "hw-cloudrobo-core==${CLOUDROBO_VERSION}" \
+      "hw-cloudrobo-asset==${CLOUDROBO_VERSION}" \
+      "hw-cloudrobo-dataset==${CLOUDROBO_VERSION}" \
+      "hw-cloudrobo-train==${CLOUDROBO_VERSION}" \
+      "hw-cloudrobo-infer==${CLOUDROBO_VERSION}" \
+      "hw-cloudrobo-dispatch==${CLOUDROBO_VERSION}" \
+      "hw-cloudrobo-workspace==${CLOUDROBO_VERSION}" \
+      "hw-cloudrobo-resource==${CLOUDROBO_VERSION}" \
+      "hw-cloudrobo-robot==${CLOUDROBO_VERSION}" \
+ && cloudrobo --version \
+ && python3 -c "from cloudrobo_core.sdk import Config, HttpClient; Config(); print('cloudrobo-sdk-ok')" \
+ && python3 -c "import cryptography; v=cryptography.__version__; assert int(v.split('.')[0])>=46, v; print('crypto-guard-ok', v)" \
+ && oci --version
+RUN chmod +x /usr/local/bin/send-mail /usr/local/bin/fetch-mail && send-mail --help >/dev/null \
  && fetch-mail --help >/dev/null \
- && tssh --help >/dev/null \
  && echo "tools image ready:" && opencode --version
 # 默认直接 serve（compose 仍可用 entrypoint 覆盖；CI 可直接 docker run 起服）
 ENTRYPOINT ["opencode"]
