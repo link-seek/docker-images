@@ -731,9 +731,9 @@ jobs:
           if [ "$CDP_NEEDED" = 1 ]; then
             kubectl create namespace "$NS" --dry-run=client -o yaml | kubectl apply -f - >/dev/null
             kubectl -n "$NS" create deployment obscura --image=h4ckf0r0day/obscura \
-              -- serve --port 9222 --allow-private-network 2>/dev/null || true
+              -- /obscura serve --port 9222 --host 0.0.0.0 --allow-private-network 2>/dev/null || true
             kubectl -n "$NS" expose deployment obscura --port=9222 --name=obscura 2>/dev/null || true
-            kubectl -n "$NS" rollout status deployment/obscura --timeout=180s
+            kubectl -n "$NS" rollout status deployment/obscura --timeout=300s
             CDP_URL="ws://obscura.${NS}.svc.cluster.local:9222/devtools/browser"
             echo "CDP TARGET: $CDP_URL"
             kubectl -n "$NS" logs deploy/obscura --tail=20 2>&1 || true
