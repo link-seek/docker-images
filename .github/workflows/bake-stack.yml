@@ -745,6 +745,18 @@ jobs:
               --from-env-file=/tmp/preflight-secret.env --dry-run=client -o yaml | kubectl apply -f -
             rm -f /tmp/preflight-secret.env
             echo "SECRET OK: ${{ inputs.k8s_secret_name }}"
+            if [ -n "${OCI_KEY:-}" ]; then
+              kubectl -n "$NS" get secret "${{ inputs.k8s_secret_name }}" -o json > /tmp/preflight-secret.json
+              OCI_KEY="$OCI_KEY" python3 - <<'PYEOF'
+          import base64, json, os
+          path = "/tmp/preflight-secret.json"
+          d = json.load(open(path))
+          d.setdefault("data", {})["OCI_CLI_KEY_CONTENT"] = base64.b64encode(os.environ["OCI_KEY"].encode()).decode()
+          json.dump(d, open(path, "w"))
+          PYEOF
+              kubectl apply -f /tmp/preflight-secret.json
+              echo "SECRET OCI KEY: injected"
+            fi
           else
             echo "SECRET SKIP: k8s_secret_env_file 未传（该线无需 env Secret）"
           fi
@@ -880,6 +892,18 @@ jobs:
               kubectl -n "$NS" create secret generic "${{ inputs.k8s_secret_name }}" \
                 --from-env-file=/tmp/preflight-secret.env --dry-run=client -o yaml | kubectl apply -f -
               rm -f /tmp/preflight-secret.env
+              if [ -n "${OCI_KEY:-}" ]; then
+                kubectl -n "$NS" get secret "${{ inputs.k8s_secret_name }}" -o json > /tmp/preflight-secret.json
+                OCI_KEY="$OCI_KEY" python3 - <<'PYEOF'
+          import base64, json, os
+          path = "/tmp/preflight-secret.json"
+          d = json.load(open(path))
+          d.setdefault("data", {})["OCI_CLI_KEY_CONTENT"] = base64.b64encode(os.environ["OCI_KEY"].encode()).decode()
+          json.dump(d, open(path, "w"))
+          PYEOF
+                kubectl apply -f /tmp/preflight-secret.json
+                echo "SECRET OCI KEY: injected"
+              fi
             fi
             kubectl apply -f /tmp/preflight-apply.yaml
             kubectl -n "$NS" wait --for=condition=available deployment/"$DEPLOY" --timeout=300s || { echo "FAIL: chart 预检 deploy 未 Ready"; exit 1; }
