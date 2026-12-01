@@ -680,7 +680,7 @@ jobs:
           # 镜像先 import 进簇（digest 对单，簇内免 pull）
           echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u github-actions --password-stdin
           docker pull "${DIGEST_SOURCE:?DIGEST_SOURCE 未设置}"
-          k3d image import "${DIGEST_SOURCE}" -c preflight
+          k3d image import "${DIGEST_SOURCE}" -c preflight --mode direct
           # 命名空间先建（后面所有 -n $NS 操作的前提；flux 同名会接管，幂等）
           kubectl create namespace "$NS" --dry-run=client -o yaml | kubectl apply -f -
           # sidecar 同簇（CDP e2e 用；manifest 名不动 + 建 swr-pull secret 供 kubelet，二者缺一不可）
@@ -711,7 +711,7 @@ jobs:
               SIDECAR_PATCH="$(printf '    - name: %s\n      newName: %s\n      digest: "%s"\n' "${SIDECAR_IMG%%@*}" "${PULL_IMG%%@*}" "${SIDECAR_IMG##*@}")"
             ;; esac
             docker pull "$PULL_IMG"
-            k3d image import "$PULL_IMG" -c preflight
+            k3d image import "$PULL_IMG" -c preflight --mode direct
           else
             echo "FAIL: manifest 里没找到 sidecar 镜像行"; exit 1
           fi
