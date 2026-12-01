@@ -721,6 +721,13 @@ jobs:
             k3d image import "${{ inputs.tools_image_ref }}" -c preflight --mode direct
             echo "TOOLS IMAGE OK: ${{ inputs.tools_image_ref }}"
           fi
+          # CDP 靶：用例含 case-browser（或全量）时，给 opencode pod 加一个 Obscura sidecar，
+          # 走 pod 内 127.0.0.1（loopback 不要求 token），不依赖 team 命名空间的 browserless。
+          CDP_NEEDED=0
+          case "${{ inputs.e2e_cases }}" in
+            ""|full|all|*case-browser*) CDP_NEEDED=1 ;;
+          esac
+          export CDP_NEEDED
           kubectl -n "$NS" create secret docker-registry swr-pull \
             --docker-server="${{ env.SWR_REGISTRY }}" \
             --docker-username="${{ secrets.SWR_LOGIN_USER }}" \
@@ -738,6 +745,18 @@ jobs:
               --from-env-file=/tmp/preflight-secret.env --dry-run=client -o yaml | kubectl apply -f -
             rm -f /tmp/preflight-secret.env
             echo "SECRET OK: ${{ inputs.k8s_secret_name }}"
+            if [ -n "${OCI_KEY:-}" ]; then
+              kubectl -n "$NS" get secret "${{ inputs.k8s_secret_name }}" -o json > /tmp/preflight-secret.json
+              OCI_KEY="$OCI_KEY" python3 - <<'PYEOF'
+          import base64, json, os
+          path = "/tmp/preflight-secret.json"
+          d = json.load(open(path))
+          d.setdefault("data", {})["OCI_CLI_KEY_CONTENT"] = base64.b64encode(os.environ["OCI_KEY"].encode()).decode()
+          json.dump(d, open(path, "w"))
+          PYEOF
+              kubectl apply -f /tmp/preflight-secret.json
+              echo "SECRET OCI KEY: injected"
+            fi
           else
             echo "SECRET SKIP: k8s_secret_env_file 未传（该线无需 env Secret）"
           fi
@@ -813,8 +832,9 @@ jobs:
             }
             helm template "$APP-preflight" "$HELM_CHART" -n "$NS" -f /tmp/preflight-values.yaml > /tmp/preflight-render.yaml
             python3 - <<'PYEOF'
-          import yaml
+          import os, yaml
           docs = [d for d in yaml.safe_load_all(open("/tmp/preflight-render.yaml")) if d]
+          cdp = os.environ.get("CDP_NEEDED") == "1"
           for d in docs:
               md = d.get("metadata", {})
               if d.get("kind") == "Deployment" and md.get("name") == "browserless":
@@ -826,6 +846,17 @@ jobs:
                       if "persistentVolumeClaim" in v:
                           v.pop("persistentVolumeClaim")
                           v["emptyDir"] = {}
+                  if cdp:
+                      ts.setdefault("containers", []).append({
+                          "name": "obscura",
+                          "image": "h4ckf0r0day/obscura",
+                          "args": ["serve", "--port", "9222", "--host", "127.0.0.1"],
+                      })
+                      for c in ts["containers"]:
+                          if c.get("name") == "opencode":
+                              c["env"] = [e for e in c.get("env", []) if e.get("name") != "BROWSER_CDP_URL"]
+                              c["env"].append({"name": "BROWSER_CDP_URL", "value": "ws://127.0.0.1:9222/devtools/browser"})
+                      print("preflight cdp: obscura sidecar on 127.0.0.1:9222")
           with open("/tmp/preflight-apply.yaml", "w") as f:
               for x in docs:
                   f.write("---\n" + yaml.safe_dump(x, sort_keys=False))
@@ -861,6 +892,18 @@ jobs:
               kubectl -n "$NS" create secret generic "${{ inputs.k8s_secret_name }}" \
                 --from-env-file=/tmp/preflight-secret.env --dry-run=client -o yaml | kubectl apply -f -
               rm -f /tmp/preflight-secret.env
+              if [ -n "${OCI_KEY:-}" ]; then
+                kubectl -n "$NS" get secret "${{ inputs.k8s_secret_name }}" -o json > /tmp/preflight-secret.json
+                OCI_KEY="$OCI_KEY" python3 - <<'PYEOF'
+          import base64, json, os
+          path = "/tmp/preflight-secret.json"
+          d = json.load(open(path))
+          d.setdefault("data", {})["OCI_CLI_KEY_CONTENT"] = base64.b64encode(os.environ["OCI_KEY"].encode()).decode()
+          json.dump(d, open(path, "w"))
+          PYEOF
+                kubectl apply -f /tmp/preflight-secret.json
+                echo "SECRET OCI KEY: injected"
+              fi
             fi
             kubectl apply -f /tmp/preflight-apply.yaml
             kubectl -n "$NS" wait --for=condition=available deployment/"$DEPLOY" --timeout=300s || { echo "FAIL: chart 预检 deploy 未 Ready"; exit 1; }
@@ -969,7 +1012,8 @@ jobs:
 
       - name: 下线收尾-k3d（新预检；ephemeral 簇即焚）
         if: always() && env.skip != 'true' && inputs.k8s_app != ''
-        run: k3d cluster delete preflight || true
+        run: |
+          k3d cluster delete preflight || true
 
       - name: temp digest 转正式版（retag 不 rebuild；非 main 分支只试不发）
         if: env.skip != 'true' && github.ref == 'refs/heads/main'
