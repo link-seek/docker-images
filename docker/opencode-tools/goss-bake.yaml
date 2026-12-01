@@ -53,6 +53,26 @@ command:
     timeout: 30000
     stdout:
       - 'TLS-OK'
+  cloudrobo-cli:
+    exec: "cloudrobo --version"
+    exit-status: 0
+    stdout:
+      - 'cloudrobo, version'
+
+  cloudrobo-groups:
+    exec: "cloudrobo --help"
+    exit-status: 0
+    stdout:
+      - 'workspace'
+      - 'robot'
+      - 'config'
+
+  cloudrobo-sdk:
+    exec: "python3 -c \"from cloudrobo_core.sdk import Config, HttpClient; Config(); print('sdk-ok')\""
+    exit-status: 0
+    stdout:
+      - 'sdk-ok'
+
   md2html:
     exec: "python3 /usr/local/lib/send-mail/md2html.py"
     exit-status: 2
