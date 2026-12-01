@@ -1,0 +1,43 @@
+name: ci-lint
+
+# 两个“上游有现成件”的固定门：
+#   helm-ct  : charts/** 改了就必须 bump Chart.yaml version（helm/chart-testing）
+#   hadolint : Dockerfile 必须写 tag、禁 latest、基本规范（hadolint）
+# 只做确定性检查；业务断言仍走 bake 的 e2e。
+on:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  helm-ct:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: helm/chart-testing-action@v2
+      - name: ct lint（chart 改了必须 bump version）
+        run: |
+          set -euo pipefail
+          ct lint \
+            --target-branch main \
+            --charts charts/opencode \
+            --check-version-increment \
+            --validate-maintainers=false \
+            --helm-extra-args "--values $GITHUB_WORKSPACE/charts/opencode/values-xieyucheng.yaml"
+
+  hadolint:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: hadolint/hadolint-action@v3.1.0
+        with:
+          dockerfile: docker
+          recursive: true
+          config: .hadolint.yaml
+          failure-threshold: warning
