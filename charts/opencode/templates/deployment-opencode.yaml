@@ -131,3 +131,5 @@ spec:
         - {name: root-home, emptyDir: {}}
         - {name: tmp, emptyDir: {}}
 {{- end }}
+
+# gate self-test: chart changed without version bump
