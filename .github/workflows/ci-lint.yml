@@ -25,10 +25,10 @@ jobs:
           set -euo pipefail
           ct lint \
             --target-branch main \
-            --charts charts/opencode \
             --check-version-increment \
             --validate-maintainers=false \
-            --helm-extra-args "--values $GITHUB_WORKSPACE/charts/opencode/values-xieyucheng.yaml"
+            --helm-extra-args "--values $GITHUB_WORKSPACE/charts/opencode/values-xieyucheng.yaml" \
+            --helm-lint-extra-args "--values $GITHUB_WORKSPACE/charts/opencode/values-xieyucheng.yaml"
 
   hadolint:
     runs-on: ubuntu-latest
@@ -37,7 +37,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: hadolint/hadolint-action@v3.1.0
         with:
-          dockerfile: docker
+          dockerfile: Dockerfile
           recursive: true
           config: .hadolint.yaml
           failure-threshold: warning
