@@ -73,6 +73,16 @@ command:
     stdout:
       - 'sdk-ok'
 
+  jq-version:
+    exec: "jq --version"
+    exit-status: 0
+    stdout:
+      - 'jq-'
+
+  jq-stdin:
+    exec: "echo '{\"ok\":true}' | jq -e '.ok'"
+    exit-status: 0
+
   md2html:
     exec: "python3 /usr/local/lib/send-mail/md2html.py"
     exit-status: 2
