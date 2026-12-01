@@ -19,6 +19,10 @@ ARG ALIYUN_VERSION=3.5.4
 ARG TAILSCALE_VERSION=1.104.7
 ARG KUBECTL_VERSION=1.37.3
 ARG FLUX_VERSION=2.10.1
+# hcloud 的 OBS 仓库只有“按版本”的路径（cli/<ver>/…）和一个浮动 latest；
+# 钉版本 + 校验 sha256，否则每次重打 digest 都会变（构建不可复现）。
+ARG HCLOUD_VERSION=7.3.12
+ARG HCLOUD_SHA256=cf0a4ffc75b62ebb6691a449855ef27281456e3879f8ff6510afb878ce4b1734
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
       ca-certificates curl tar gzip \
@@ -40,9 +44,10 @@ RUN set -eux; ARCH="$(uname -m)"; case "$ARCH" in x86_64) A=amd64;; aarch64) A=a
     install -m 0755 /tmp/aliyun /out/aliyun; \
     rm -f /tmp/aliyun.tgz
 
-# hcloud（华为云 KooCLI）：官方 OBS 直链（上游只提供 latest）
+# hcloud（华为云 KooCLI）：官方 OBS，按版本路径取并校验 sha256（不跟随 latest）
 RUN set -eux; ARCH="$(uname -m)"; case "$ARCH" in x86_64) A=amd64;; aarch64) A=arm64;; *) echo "unsupported arch $ARCH"; exit 1;; esac; \
-    curl -fsSL -o /tmp/hcloud.tgz "https://ap-southeast-3-hwcloudcli.obs.ap-southeast-3.myhuaweicloud.com/cli/latest/huaweicloud-cli-linux-${A}.tar.gz"; \
+    curl -fsSL -o /tmp/hcloud.tgz "https://ap-southeast-3-hwcloudcli.obs.ap-southeast-3.myhuaweicloud.com/cli/${HCLOUD_VERSION}/huaweicloud-cli-linux-${A}.tar.gz"; \
+    echo "${HCLOUD_SHA256}  /tmp/hcloud.tgz" | sha256sum -c -; \
     tar -xzf /tmp/hcloud.tgz -C /tmp; \
     install -m 0755 /tmp/hcloud /out/hcloud; \
     rm -f /tmp/hcloud.tgz
