@@ -721,25 +721,22 @@ jobs:
             k3d image import "${{ inputs.tools_image_ref }}" -c preflight --mode direct
             echo "TOOLS IMAGE OK: ${{ inputs.tools_image_ref }}"
           fi
-          # CDP 靶：用例含 case-browser（或全量）时，在 runner 上起 Obscura，
-          # 让 k3d 里的 pod 经 docker 网桥连它，不再依赖 team 命名空间的 browserless。
+          # CDP 靶：用例含 case-browser（或全量）时，在预检命名空间里起 Obscura，
+          # 用集群内 Service 直连，避开 runner↔k3d 的宿主网络差异。
           CDP_URL=""
           case "${{ inputs.e2e_cases }}" in
             ""|full|all|*case-browser*) CDP_NEEDED=1 ;;
             *) CDP_NEEDED=0 ;;
           esac
           if [ "$CDP_NEEDED" = 1 ]; then
-            docker rm -f obscura-cdp >/dev/null 2>&1 || true
-            docker run -d --name obscura-cdp -p 9222:9222 h4ckf0r0day/obscura \
-              serve --port 9222 --allow-private-network >/dev/null
-            for i in $(seq 1 40); do
-              timeout 1 bash -c '</dev/tcp/127.0.0.1/9222' 2>/dev/null && break
-              sleep 1
-            done
-            CDP_HOST="$(docker exec k3d-preflight-server-0 sh -c "ip route | awk '/^default/{print \$3}'" | head -1 || true)"
-            CDP_URL="ws://${CDP_HOST:-172.18.0.1}:9222/devtools/browser"
+            kubectl create namespace "$NS" --dry-run=client -o yaml | kubectl apply -f - >/dev/null
+            kubectl -n "$NS" create deployment obscura --image=h4ckf0r0day/obscura \
+              -- serve --port 9222 --allow-private-network 2>/dev/null || true
+            kubectl -n "$NS" expose deployment obscura --port=9222 --name=obscura 2>/dev/null || true
+            kubectl -n "$NS" rollout status deployment/obscura --timeout=180s
+            CDP_URL="ws://obscura.${NS}.svc.cluster.local:9222/devtools/browser"
             echo "CDP TARGET: $CDP_URL"
-            docker logs --tail 20 obscura-cdp 2>&1 || true
+            kubectl -n "$NS" logs deploy/obscura --tail=20 2>&1 || true
           fi
           kubectl -n "$NS" create secret docker-registry swr-pull \
             --docker-server="${{ env.SWR_REGISTRY }}" \
@@ -996,7 +993,6 @@ jobs:
       - name: 下线收尾-k3d（新预检；ephemeral 簇即焚）
         if: always() && env.skip != 'true' && inputs.k8s_app != ''
         run: |
-          docker rm -f obscura-cdp >/dev/null 2>&1 || true
           k3d cluster delete preflight || true
 
       - name: temp digest 转正式版（retag 不 rebuild；非 main 分支只试不发）
