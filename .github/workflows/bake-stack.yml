@@ -721,23 +721,13 @@ jobs:
             k3d image import "${{ inputs.tools_image_ref }}" -c preflight --mode direct
             echo "TOOLS IMAGE OK: ${{ inputs.tools_image_ref }}"
           fi
-          # CDP 靶：用例含 case-browser（或全量）时，在预检命名空间里起 Obscura，
-          # 用集群内 Service 直连，避开 runner↔k3d 的宿主网络差异。
-          CDP_URL=""
+          # CDP 靶：用例含 case-browser（或全量）时，给 opencode pod 加一个 Obscura sidecar，
+          # 走 pod 内 127.0.0.1（loopback 不要求 token），不依赖 team 命名空间的 browserless。
+          CDP_NEEDED=0
           case "${{ inputs.e2e_cases }}" in
             ""|full|all|*case-browser*) CDP_NEEDED=1 ;;
-            *) CDP_NEEDED=0 ;;
           esac
-          if [ "$CDP_NEEDED" = 1 ]; then
-            kubectl create namespace "$NS" --dry-run=client -o yaml | kubectl apply -f - >/dev/null
-            kubectl -n "$NS" create deployment obscura --image=h4ckf0r0day/obscura \
-              -- /obscura serve --port 9222 --host 0.0.0.0 --allow-private-network 2>/dev/null || true
-            kubectl -n "$NS" expose deployment obscura --port=9222 --name=obscura 2>/dev/null || true
-            kubectl -n "$NS" rollout status deployment/obscura --timeout=300s
-            CDP_URL="ws://obscura.${NS}.svc.cluster.local:9222/devtools/browser"
-            echo "CDP TARGET: $CDP_URL"
-            kubectl -n "$NS" logs deploy/obscura --tail=20 2>&1 || true
-          fi
+          export CDP_NEEDED
           kubectl -n "$NS" create secret docker-registry swr-pull \
             --docker-server="${{ env.SWR_REGISTRY }}" \
             --docker-username="${{ secrets.SWR_LOGIN_USER }}" \
@@ -789,7 +779,7 @@ jobs:
             curl -fsSL -o /tmp/helm.tgz https://get.helm.sh/helm-v3.22.1-linux-amd64.tar.gz
             tar xzf /tmp/helm.tgz -C /tmp && sudo install -m 0755 /tmp/linux-amd64/helm /usr/local/bin/helm
             cp "$HELM_VALUES" /tmp/preflight-values.yaml
-            DIGEST="${DIGEST:?DIGEST 未设置}" DIGEST_SOURCE="${DIGEST_SOURCE:?}" TOOLS_REF="${{ inputs.tools_image_ref }}" CDP_URL="$CDP_URL" python3 - <<'PYEOF'
+            DIGEST="${DIGEST:?DIGEST 未设置}" DIGEST_SOURCE="${DIGEST_SOURCE:?}" TOOLS_REF="${{ inputs.tools_image_ref }}" python3 - <<'PYEOF'
           import os, yaml
           digest = os.environ["DIGEST"]
           repo = os.environ["DIGEST_SOURCE"].rsplit(":", 1)[0]
@@ -808,12 +798,6 @@ jobs:
               d["tools"]["image"]["repository"] = trepo
               d["tools"]["image"]["digest"] = tdig
               print("preflight tools:", trepo + "@" + tdig[:19])
-          cdp = os.environ.get("CDP_URL", "").strip()
-          if cdp:
-              env = [e for e in (d.get("env") or []) if e.get("name") != "BROWSER_CDP_URL"]
-              env.append({"name": "BROWSER_CDP_URL", "value": cdp})
-              d["env"] = env
-              print("preflight cdp:", cdp)
           with open("/tmp/preflight-values.yaml", "w") as f:
               yaml.safe_dump(d, f, default_flow_style=False, allow_unicode=True, sort_keys=False)
           print("preflight image:", repo + "@" + digest[:19])
@@ -836,8 +820,9 @@ jobs:
             }
             helm template "$APP-preflight" "$HELM_CHART" -n "$NS" -f /tmp/preflight-values.yaml > /tmp/preflight-render.yaml
             python3 - <<'PYEOF'
-          import yaml
+          import os, yaml
           docs = [d for d in yaml.safe_load_all(open("/tmp/preflight-render.yaml")) if d]
+          cdp = os.environ.get("CDP_NEEDED") == "1"
           for d in docs:
               md = d.get("metadata", {})
               if d.get("kind") == "Deployment" and md.get("name") == "browserless":
@@ -849,6 +834,17 @@ jobs:
                       if "persistentVolumeClaim" in v:
                           v.pop("persistentVolumeClaim")
                           v["emptyDir"] = {}
+                  if cdp:
+                      ts.setdefault("containers", []).append({
+                          "name": "obscura",
+                          "image": "h4ckf0r0day/obscura",
+                          "args": ["serve", "--port", "9222", "--host", "127.0.0.1"],
+                      })
+                      for c in ts["containers"]:
+                          if c.get("name") == "opencode":
+                              c["env"] = [e for e in c.get("env", []) if e.get("name") != "BROWSER_CDP_URL"]
+                              c["env"].append({"name": "BROWSER_CDP_URL", "value": "ws://127.0.0.1:9222/devtools/browser"})
+                      print("preflight cdp: obscura sidecar on 127.0.0.1:9222")
           with open("/tmp/preflight-apply.yaml", "w") as f:
               for x in docs:
                   f.write("---\n" + yaml.safe_dump(x, sort_keys=False))
