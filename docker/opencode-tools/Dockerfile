@@ -159,6 +159,29 @@ COPY docker/_shared/md2html.py /usr/local/lib/send-mail/md2html.py
 ARG MD_DEPS="markdown==3.11.4 premailer==3.10.0"
 RUN pip3 install --no-cache-dir --break-system-packages $MD_DEPS \
  && python3 -c "import markdown, premailer; print('md-ok')"
+# CloudRobo 控制面 CLI + Python SDK（具身智能平台；Apache-2.0，PyPI 公开包）：
+# - 按需装 9 个控制面子包，不装 hw-cloudrobo-r2c / hw-cloudrobo-ingestion：
+#   ingestion 强依赖 r2c[client]（Zenoh/opencv 数据面 ~400M），会把 numpy 2.5.5
+#   降到 <2.5、cryptography 50.0.2 降到 <46，重引入 CVE-2026-26007；
+#   R2C/回流走边缘侧运行时拉取，不进镜像。
+# - 版本 pin：ARG CLOUDROBO_VERSION 单源头；bump=改这行发 PR（goss 断言只认前缀，不两处手抄版本）。
+# - crypto 守卫：此层之后 cryptography 主版本必须 >=46（CVE-2026-26007 修在 46.0.5），
+#   防新增依赖静默降级；oci 必须可用（双冒烟）。
+ARG CLOUDROBO_VERSION=0.3.0
+RUN pip3 install --no-cache-dir --break-system-packages \
+      "hw-cloudrobo-core==${CLOUDROBO_VERSION}" \
+      "hw-cloudrobo-asset==${CLOUDROBO_VERSION}" \
+      "hw-cloudrobo-dataset==${CLOUDROBO_VERSION}" \
+      "hw-cloudrobo-train==${CLOUDROBO_VERSION}" \
+      "hw-cloudrobo-infer==${CLOUDROBO_VERSION}" \
+      "hw-cloudrobo-dispatch==${CLOUDROBO_VERSION}" \
+      "hw-cloudrobo-workspace==${CLOUDROBO_VERSION}" \
+      "hw-cloudrobo-resource==${CLOUDROBO_VERSION}" \
+      "hw-cloudrobo-robot==${CLOUDROBO_VERSION}" \
+ && cloudrobo --version \
+ && python3 -c "from cloudrobo_core.sdk import Config, HttpClient; Config(); print('cloudrobo-sdk-ok')" \
+ && python3 -c "import cryptography; v=cryptography.__version__; assert int(v.split('.')[0])>=46, v; print('crypto-guard-ok', v)" \
+ && oci --version
 RUN chmod +x /usr/local/bin/send-mail /usr/local/bin/fetch-mail && send-mail --help >/dev/null \
  && fetch-mail --help >/dev/null \
  && echo "tools image ready:" && opencode --version
