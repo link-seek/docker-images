@@ -12,7 +12,7 @@
 # 版本 pin：全部 ARG，bump 只改这里；主镜像不用重建。
 # CI 传参优先，默认值只给本地构建兜底。
 # 底座 digest 必须字面量（policy_check 只认 FROM 行里的 @sha256:，不接受变量）。
-FROM ubuntu:24.04@sha256:68ee22004a9109b44973313b02ff7b1de250f1de0f5ecb628d73f579aaff33ac AS builder
+FROM ubuntu:24.04@sha256:562111b88caa79c71391c0c4d3c2114a7d5c35915c20561fd893cb1e07929e6b AS builder
 
 ARG GH_VERSION=2.106.0
 ARG ALIYUN_VERSION=3.5.4
@@ -88,7 +88,7 @@ RUN set -eux; \
 
 # 最终层用 ubuntu（与主镜像同底座，带 /bin/sh + cp 供 initContainer 拷贝）。
 # 不做 scratch：initContainer 需要 shell 才能把 /tools 复制进 emptyDir。
-FROM ubuntu:24.04@sha256:68ee22004a9109b44973313b02ff7b1de250f1de0f5ecb628d73f579aaff33ac
+FROM ubuntu:24.04@sha256:562111b88caa79c71391c0c4d3c2114a7d5c35915c20561fd893cb1e07929e6b
 
 # 与主镜像同一条安全基线（否则 Trivy 会在旧 apt 上报 CVE，和主镜像不一致）。
 # ca-certificates 必须有：工具可能在裸镜像里被直接执行（CI 探针），没有根证书 TLS 会失败。
