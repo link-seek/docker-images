@@ -30,7 +30,7 @@ RUN git clone https://github.com/feimacode/open-design-agent-kit /src \
  && mkdir -p /out && npm pack -w packages/mcp-server --pack-destination /out \
  && cp -a /src/.agents/skills/open-design /out/open-design-skill
 
-FROM ubuntu:24.04@sha256:562111b88caa79c71391c0c4d3c2114a7d5c35915c20561fd893cb1e07929e6b
+FROM ubuntu:24.04@sha256:261d8cb462e9e7dba34577fd5e443220b1d9cc650157958bbab4523a5c5124e2
 
 USER root
 SHELL ["/bin/bash", "-c"]
