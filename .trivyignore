@@ -140,3 +140,7 @@ CVE-2026-140250 exp:2027-03-31
 CVE-2026-140251 exp:2027-03-31
 CVE-2026-140252 exp:2027-03-31
 CVE-2026-140009 exp:2027-03-31
+
+# 2026-12-03 gateway bake 认领：上游 litellm venv 自带 python-semver 3.1.0（app/.venv），HIGH，修在 3.1.3。
+# Wolfi 底座无 pip、venv 动不了；等上游升（同 CVE-2026-128089 dnspython 口径），exp 到期重审。
+CVE-2026-140095 exp:2027-03-31
