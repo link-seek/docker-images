@@ -31,7 +31,7 @@ docker run -d --name "$CONTAINER" --network host \
   -e RULES_URL= \
   -e MODELS_FILE=/app/models.json \
   -e MODELS_DENIED_FILE=/app/models-denied.json \
-  "$DIGEST" >/dev/null
+  "ghcr.io/link-seek/opencode-go-policy@${DIGEST}" >/dev/null
 
 GW_URL="http://127.0.0.1:${GW_PORT}"
 for i in $(seq 1 60); do
