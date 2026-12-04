@@ -31,12 +31,14 @@ docker run -d --name "$CONTAINER" --network host \
   -e RULES_URL= \
   -e MODELS_FILE=/app/models.json \
   -e MODELS_DENIED_FILE=/app/models-denied.json \
+  -e RUST_LOG=info \
   "ghcr.io/link-seek/opencode-go-policy@${DIGEST}" >/dev/null
 
 GW_URL="http://127.0.0.1:${GW_PORT}"
-for i in $(seq 1 60); do
+echo "--- container started ---"; docker ps --filter name=$CONTAINER; sleep 1; docker logs "$CONTAINER" 2>&1 | tail -20
+for i in $(seq 1 15); do
   curl -sf -o /dev/null "$GW_URL/health/liveliness" && break
-  [ "$i" = "60" ] && { echo "FAIL: test gateway not ready"; docker logs "$CONTAINER" | tail -40; exit 1; }
+  [ "$i" = "15" ] && { echo "FAIL: test gateway not ready"; echo "--- ps ---"; docker ps -a --filter name=$CONTAINER; echo "--- logs ---"; docker logs "$CONTAINER" 2>&1 | tail -60; exit 1; }
   sleep 2
 done
 
