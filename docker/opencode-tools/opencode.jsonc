@@ -29,6 +29,30 @@
         "baseURL": "{env:LITELLM_BASE_URL}",
         "apiKey": "{env:LITELLM_API_KEY}"
       }
+    },
+    "corouter": {
+      "npm": "@ai-sdk/openai-compatible",
+      "name": "OpenDesign Go",
+      "options": {
+        "baseURL": "https://amr-link.open-design.ai/v1",
+        "apiKey": "{env:COROUTER_API_KEY}"
+      },
+      "models": {
+        "deepseek-v4.1-flash": {
+          "name": "DeepSeek V4.1 Flash",
+          "limit": {
+            "context": 1048000,
+            "output": 393216
+          }
+        },
+        "deepseek-v4.1-flash-eco": {
+          "name": "DeepSeek V4.1 Flash Eco",
+          "limit": {
+            "context": 1048000,
+            "output": 393216
+          }
+        }
+      }
     }
   }
 }
