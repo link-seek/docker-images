@@ -9,7 +9,8 @@ use hyper::body::Incoming;
 use hyper::header::{CONTENT_LENGTH, CONTENT_TYPE, HOST, USER_AGENT};
 use hyper::{Method, Request, Response, StatusCode, Uri};
 use hyper_util::client::legacy::Client;
-use hyper_util::rt::TokioExecutor;
+use hyper_util::rt::{TokioExecutor, TokioTimer};
+use std::sync::OnceLock;
 use serde_json::Value;
 use std::convert::Infallible;
 use std::sync::Arc;
@@ -25,17 +26,71 @@ fn hop_by_hop(name: &hyper::header::HeaderName) -> bool {
     )
 }
 
-pub fn client() -> Client<hyper_rustls::HttpsConnector<hyper_util::client::legacy::connect::HttpConnector>, Full<Bytes>> {
-    let connector = hyper_rustls::HttpsConnectorBuilder::new()
-        .with_webpki_roots()
-        .https_or_http()
-        .enable_http1()
-        .build();
-    Client::builder(TokioExecutor::new()).build(connector)
+// Global singleton client with connection pooling, keepalive, and proxy support.
+// Creating a new Client per request discards the connection pool entirely.
+static GLOBAL_CLIENT: OnceLock<ClientWrapper> = OnceLock::new();
+
+enum ClientWrapper {
+    Direct(Client<hyper_rustls::HttpsConnector<hyper_util::client::legacy::connect::HttpConnector>, Full<Bytes>>),
+    Proxied(Client<hyper_rustls::HttpsConnector<hyper_util::client::legacy::connect::proxy::Tunnel<hyper_util::client::legacy::connect::HttpConnector>>, Full<Bytes>>),
+}
+
+impl ClientWrapper {
+    async fn request(&self, req: Request<Full<Bytes>>) -> Result<Response<Incoming>, hyper::Error> {
+        match self {
+            ClientWrapper::Direct(c) => c.request(req).await,
+            ClientWrapper::Proxied(c) => c.request(req).await,
+        }
+    }
+}
+
+pub fn client() -> &'static ClientWrapper {
+    GLOBAL_CLIENT.get_or_init(|| {
+        let mut http = hyper_util::client::legacy::connect::HttpConnector::new();
+        http.enforce_http(false);
+        http.set_nodelay(true);
+        http.set_keepalive(Some(Duration::from_secs(60)));
+        http.set_connect_timeout(Some(Duration::from_secs(10)));
+
+        // HTTPS_PROXY support for egress squid
+        let proxy_url = std::env::var("HTTPS_PROXY")
+            .or_else(|_| std::env::var("https_proxy"))
+            .ok()
+            .filter(|s| !s.is_empty());
+
+        if let Some(proxy) = proxy_url {
+            if let Ok(proxy_uri) = proxy.parse::<Uri>() {
+                let tunnel = hyper_util::client::legacy::connect::proxy::Tunnel::new(proxy_uri, http);
+                let connector = hyper_rustls::HttpsConnectorBuilder::new()
+                    .with_webpki_roots()
+                    .https_or_http()
+                    .enable_http1()
+                    .enable_http2()
+                    .wrap_connector(tunnel);
+                let c = Client::builder(TokioExecutor::new())
+                    .pool_idle_timeout(Duration::from_secs(90))
+                    .pool_timer(TokioTimer::new())
+                    .build(connector);
+                return ClientWrapper::Proxied(c);
+            }
+        }
+
+        // Direct connection
+        let connector = hyper_rustls::HttpsConnectorBuilder::new()
+            .with_webpki_roots()
+            .https_or_http()
+            .enable_http1()
+            .enable_http2()
+            .wrap_connector(http);
+        let c = Client::builder(TokioExecutor::new())
+            .pool_idle_timeout(Duration::from_secs(90))
+            .pool_timer(TokioTimer::new())
+            .build(connector);
+        ClientWrapper::Direct(c)
+    })
 }
 
 pub async fn fetch_json(state: &AppState, url: &str) -> Option<Value> {
-    let client = client();
     let req = Request::builder()
         .method(Method::GET)
         .uri(url)
@@ -43,7 +98,7 @@ pub async fn fetch_json(state: &AppState, url: &str) -> Option<Value> {
         .header(USER_AGENT, "curl/8.0.0")
         .body(Full::new(Bytes::new()))
         .ok()?;
-    let resp = tokio::time::timeout(Duration::from_secs(10), client.request(req)).await.ok()?.ok()?;
+    let resp = tokio::time::timeout(Duration::from_secs(10), client().request(req)).await.ok()?.ok()?;
     if !resp.status().is_success() { return None; }
     let body = resp.into_body().collect().await.ok()?.to_bytes();
     serde_json::from_slice(&body).ok()
@@ -124,8 +179,6 @@ pub async fn handle(req: Request<Incoming>, state: Arc<AppState>) -> Result<Resp
         body_bytes.to_vec()
     };
 
-    let client = client();
-
     if stream {
         // single attempt
         let req = match Request::builder().method(method).uri(&upstream_url)
@@ -133,7 +186,7 @@ pub async fn handle(req: Request<Incoming>, state: Arc<AppState>) -> Result<Resp
             Ok(mut r) => { *r.headers_mut() = up_headers; r },
             Err(_) => return Ok(err_json(StatusCode::BAD_REQUEST, "bad request")),
         };
-        let resp = match tokio::time::timeout(state.config.upstream_timeout, client.request(req)).await {
+        let resp = match tokio::time::timeout(state.config.upstream_timeout, client().request(req)).await {
             Ok(Ok(r)) => r,
             _ => return Ok(err_json(StatusCode::BAD_GATEWAY, "upstream unavailable")),
         };
@@ -160,7 +213,7 @@ pub async fn handle(req: Request<Incoming>, state: Arc<AppState>) -> Result<Resp
             Ok(mut r) => { *r.headers_mut() = up_headers.clone(); r },
             Err(_) => return Ok(err_json(StatusCode::BAD_REQUEST, "bad request")),
         };
-        match tokio::time::timeout(state.config.upstream_timeout, client.request(req)).await {
+        match tokio::time::timeout(state.config.upstream_timeout, client().request(req)).await {
             Ok(Ok(resp)) => {
                 let status = resp.status();
                 let headers_out = resp.headers().clone();
