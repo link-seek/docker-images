@@ -36,7 +36,7 @@ pub async fn run(state: Arc<AppState>) {
             Err(_) => continue,
         };
         let state = Arc::clone(&state);
-        tokio::task::spawn_local(async move {
+        tokio::spawn(async move {
             let io = TokioIo::new(stream);
             let svc = service_fn(move |req| {
                 let state = Arc::clone(&state);
