@@ -113,7 +113,7 @@ RUN npm install -g "agent-browser@${AGENT_BROWSER_VERSION}" lmnr-cli \
 # - skill 文件：build 期 `skills add -a opencode -g` 装到 opencode 认的全局目录（~/.agents/skills），浮动跟随，出问题再定。
 # - MCP server：烘焙进镜像（本地二进制直调，不走运行时 npx 现下；2026-11-17 常驻容器 _npx 脏缓存致 stdio.js 缺失教训）。
 # - 版本 pin：ARG OD_MCP_VERSION 单源头（与 OPENCODE_MEM_VERSION 同 pattern）；bump=改这行发 PR。
-ARG OD_MCP_VERSION=0.4.0
+ARG OD_MCP_VERSION=0.5.0
 # skill 文件来源切到自维护 fork（link-seek/open-design-agent-kit），已修复 app-form/SKILL.md 的 YAML 引号问题。
 RUN npx -y skills add https://github.com/link-seek/open-design-agent-kit --skill open-design -a opencode -g --yes \
  && test -f /root/.agents/skills/open-design/SKILL.md \
