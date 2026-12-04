@@ -110,7 +110,7 @@ command:
     exit-status: 0
     timeout: 60000
     stderr:
-      - '[open-design]'
+      - '[feima-design]'
 
   msmtp:
     exec: "msmtp --version"
