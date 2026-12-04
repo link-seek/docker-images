@@ -44,6 +44,26 @@ impl ClientWrapper {
     }
 }
 
+/// Warm up the connection pool by making a request to the upstream.
+/// This pre-establishes TCP + TLS so the first real request doesn't pay the handshake cost.
+pub async fn warmup() {
+    let c = client();
+    let url = std::env::var("UPSTREAM_BASE").unwrap_or_else(|_| "https://opencode.ai/zen/go/v1".into());
+    let warmup_url = format!("{}/models", url.trim_end_matches('/'));
+    if let Ok(uri) = warmup_url.parse::<Uri>() {
+        let req = Request::builder()
+            .method(Method::GET)
+            .uri(uri)
+            .header("accept", "application/json")
+            .header(USER_AGENT, "curl/8.0.0")
+            .body(Full::new(Bytes::new()))
+            .ok();
+        if let Some(req) = req {
+            let _ = tokio::time::timeout(Duration::from_secs(15), c.request(req)).await;
+        }
+    }
+}
+
 pub fn client() -> &'static ClientWrapper {
     GLOBAL_CLIENT.get_or_init(|| {
         let mut http = hyper_util::client::legacy::connect::HttpConnector::new();
@@ -68,8 +88,9 @@ pub fn client() -> &'static ClientWrapper {
                     .enable_http2()
                     .wrap_connector(tunnel);
                 let c = Client::builder(TokioExecutor::new())
-                    .pool_idle_timeout(Duration::from_secs(90))
+                    .pool_idle_timeout(Duration::from_secs(30))
                     .pool_timer(TokioTimer::new())
+                    .http2_max_send_buf_size(16384)
                     .build(connector);
                 return ClientWrapper::Proxied(c);
             }
@@ -83,8 +104,9 @@ pub fn client() -> &'static ClientWrapper {
             .enable_http2()
             .wrap_connector(http);
         let c = Client::builder(TokioExecutor::new())
-            .pool_idle_timeout(Duration::from_secs(90))
+            .pool_idle_timeout(Duration::from_secs(30))
             .pool_timer(TokioTimer::new())
+                    .http2_max_send_buf_size(16384)
             .build(connector);
         ClientWrapper::Direct(c)
     })

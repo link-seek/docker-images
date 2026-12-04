@@ -9,6 +9,7 @@ use crate::config::Config;
 use crate::redact::Redactor;
 use crate::server::AppState;
 use std::sync::Arc;
+use std::time::Duration;
 use tracing_subscriber::EnvFilter;
 
 #[tokio::main(flavor = "current_thread")]
@@ -52,6 +53,13 @@ Connection: close
         redactor,
         models_cache: parking_lot::RwLock::new((std::time::Instant::now(), None)),
         denied: parking_lot::RwLock::new(load_denied(&config)),
+    });
+
+    // Warm up the connection pool so the first real request doesn't pay TLS handshake
+    tokio::spawn(async move {
+        tokio::time::sleep(Duration::from_secs(1)).await;
+        crate::proxy::warmup().await;
+        tracing::info!("connection pool warmed up");
     });
 
     server::run(state).await;
