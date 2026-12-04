@@ -114,9 +114,9 @@ RUN npm install -g "agent-browser@${AGENT_BROWSER_VERSION}" lmnr-cli \
 # - MCP server：烘焙进镜像（本地二进制直调，不走运行时 npx 现下；2026-11-17 常驻容器 _npx 脏缓存致 stdio.js 缺失教训）。
 # - 版本 pin：ARG OD_MCP_VERSION 单源头（与 OPENCODE_MEM_VERSION 同 pattern）；bump=改这行发 PR。
 ARG OD_MCP_VERSION=0.4.0
-# 上游 feimacode/open-design-agent-kit 的 app-form/SKILL.md 存在 YAML 解析错误（未转义引号），
-# 导致 `skills add` 整体非零退出；skill 文件安装改为 best-effort，MCP 二进制安装仍为硬门禁。
-RUN npx -y skills add https://github.com/feimacode/open-design-agent-kit --skill open-design -a opencode -g --yes || true \
+# skill 文件来源切到自维护 fork（link-seek/open-design-agent-kit），已修复 app-form/SKILL.md 的 YAML 引号问题。
+RUN npx -y skills add https://github.com/link-seek/open-design-agent-kit --skill open-design -a opencode -g --yes \
+ && test -f /root/.agents/skills/open-design/SKILL.md \
  && npm install -g "@feimacode/open-design-agent-kit-mcp@${OD_MCP_VERSION}" \
  && command -v open-design-mcp \
  && timeout 25 open-design-mcp --help \
