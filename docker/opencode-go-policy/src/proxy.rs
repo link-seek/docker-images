@@ -36,7 +36,7 @@ enum ClientWrapper {
 }
 
 impl ClientWrapper {
-    async fn request(&self, req: Request<Full<Bytes>>) -> Result<Response<Incoming>, hyper::Error> {
+    async fn request(&self, req: Request<Full<Bytes>>) -> Result<Response<Incoming>, hyper_util::client::legacy::Error> {
         match self {
             ClientWrapper::Direct(c) => c.request(req).await,
             ClientWrapper::Proxied(c) => c.request(req).await,
