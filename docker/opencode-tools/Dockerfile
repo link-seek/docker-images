@@ -121,8 +121,6 @@ RUN npx -y skills add https://github.com/link-seek/open-design-agent-kit --skill
  && command -v open-design-mcp \
  && timeout 25 open-design-mcp --help \
  && npm install -g cross-spawn@7.1.2 --no-audit --no-fund \
- && (cd /usr/lib/node_modules/lmnr-cli && npm install cross-spawn@7.1.2 --no-save --no-audit --no-fund) \
- && (cd /usr/lib/node_modules/npm && npm install cross-spawn@7.1.2 --no-save --no-audit --no-fund) \
  && npm cache clean --force && rm -rf /root/.npm
 
 # tailscale：官方静态二进制（tailscale + tailscaled；userspace 模式无需 /dev/net/tun / NET_ADMIN）
