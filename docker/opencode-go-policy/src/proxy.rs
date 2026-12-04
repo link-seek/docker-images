@@ -212,6 +212,7 @@ pub async fn handle(req: Request<Incoming>, state: Arc<AppState>) -> Result<Resp
             Ok(Ok(r)) => r,
             _ => return Ok(err_json(StatusCode::BAD_GATEWAY, "upstream unavailable")),
         };
+        tracing::info!("upstream stream response version: {:?}", resp.version());
         let status = resp.status();
         let headers_out = resp.headers().clone();
         let body = resp.into_body();
@@ -237,6 +238,8 @@ pub async fn handle(req: Request<Incoming>, state: Arc<AppState>) -> Result<Resp
         };
         match tokio::time::timeout(state.config.upstream_timeout, client().request(req)).await {
             Ok(Ok(resp)) => {
+                let version = resp.version();
+                tracing::info!("upstream http version: {:?}", version);
                 let status = resp.status();
                 let headers_out = resp.headers().clone();
                 let body = match resp.into_body().collect().await { Ok(c) => c.to_bytes(), Err(_) => Bytes::new() };
