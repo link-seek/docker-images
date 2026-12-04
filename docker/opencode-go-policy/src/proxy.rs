@@ -40,7 +40,7 @@ pub async fn fetch_json(state: &AppState, url: &str) -> Option<Value> {
         .method(Method::GET)
         .uri(url)
         .header("accept", "application/json")
-        .header(USER_AGENT, "opencode-go-policy")
+        .header(USER_AGENT, "curl/8.0.0")
         .body(Full::new(Bytes::new()))
         .ok()?;
     let resp = tokio::time::timeout(Duration::from_secs(10), client.request(req)).await.ok()?.ok()?;
@@ -108,9 +108,8 @@ pub async fn handle(req: Request<Incoming>, state: Arc<AppState>) -> Result<Resp
     }
     // session header ensure
     auth::ensure_session_header(&mut up_headers, &headers, &state.config.default_session);
-    if !up_headers.contains_key(USER_AGENT) {
-        up_headers.insert(USER_AGENT, "opencode-go-policy".parse().unwrap());
-    }
+    // Cloudflare blocks unknown/bot User-Agents; always send a friendly one
+    up_headers.insert(USER_AGENT, "curl/8.0.0".parse().unwrap());
     // host
     if let Ok(u) = upstream_url.parse::<Uri>() {
         if let Some(h) = u.host() {
