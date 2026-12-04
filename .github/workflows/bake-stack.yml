@@ -761,7 +761,8 @@ jobs:
             echo "SECRET SKIP: k8s_secret_env_file 未传（该线无需 env Secret）"
           fi
           # OCI 钥匙真伪直验（runner 侧，用刚打的镜像跑 oci-cli；pod 内由 case-oci 覆盖）
-          if [ -n "${OCI_KEY:-}" ]; then
+          # 标识符已迁到 manifest 明文，GitHub org secret 仅剩私钥；缺任一标识符则跳过（不红）。
+          if [ -n "${OCI_KEY:-}" ] && [ -n "${OCI_U:-}" ] && [ -n "${OCI_FP:-}" ] && [ -n "${OCI_T:-}" ] && [ -n "${OCI_R:-}" ]; then
             docker run --rm --entrypoint oci \
               -e OCI_CLI_USER="$OCI_U" -e OCI_CLI_FINGERPRINT="$OCI_FP" \
               -e OCI_CLI_TENANCY="$OCI_T" -e OCI_CLI_REGION="$OCI_R" \
