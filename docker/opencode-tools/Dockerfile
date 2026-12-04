@@ -120,6 +120,7 @@ RUN npx -y skills add https://github.com/link-seek/open-design-agent-kit --skill
  && npm install -g "@feimacode/open-design-agent-kit-mcp@${OD_MCP_VERSION}" \
  && command -v open-design-mcp \
  && timeout 25 open-design-mcp --help \
+ && find /usr/lib/node_modules -path '*/cross-spawn/package.json' -print0 | while IFS= read -r -d '' f; do d="$(dirname "$(dirname "$f")")"; (cd "$d" && npm install cross-spawn@7.1.2 --no-save --no-audit --no-fund >/dev/null 2>&1) || true; done \
  && npm cache clean --force && rm -rf /root/.npm
 
 # tailscale：官方静态二进制（tailscale + tailscaled；userspace 模式无需 /dev/net/tun / NET_ADMIN）
