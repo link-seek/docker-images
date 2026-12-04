@@ -1,6 +1,6 @@
 # opencode-go-policy: static musl binary on scratch, no Linux userspace.
 # digest-exempt: builder stage (rust toolchain, not published)
-FROM rust:alpine AS builder
+FROM rust:alpine@sha256:18f976945a72e7862f00f6aa3b3c96e4abb0db4316dbb098498b0eb1b936c915 AS builder
 RUN apk add --no-cache musl-dev
 WORKDIR /app
 COPY docker/opencode-go-policy/Cargo.toml docker/opencode-go-policy/Cargo.lock* ./
