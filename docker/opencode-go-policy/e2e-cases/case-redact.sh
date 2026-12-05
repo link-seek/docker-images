@@ -29,8 +29,7 @@ docker run -d --name "$CONTAINER" --network host \
   -e UPSTREAM_BASE="http://127.0.0.1:${MOCK_PORT}/v1" \
   -e RULES_FILE=/app/rules.json \
   -e RULES_URL= \
-  -e MODELS_FILE=/app/models.json \
-  -e MODELS_DENIED_FILE=/app/models-denied.json \
+  -e SESSION_HEADER=x-opencode-session \
   -e RUST_LOG=info \
   "ghcr.io/link-seek/opencode-go-policy@${DIGEST}" >/dev/null
 
@@ -40,6 +39,26 @@ for i in $(seq 1 15); do
   [ "$i" = "15" ] && { echo "FAIL: test gateway not ready"; echo "--- ps ---"; docker ps -a --filter name=$CONTAINER; echo "--- logs ---"; docker logs "$CONTAINER" 2>&1 | tail -60; exit 1; }
   sleep 2
 done
+
+python3 - "$GW_URL" "$CAPTURE" <<'PY'
+import json, sys, urllib.request, time
+gw, capture = sys.argv[1], sys.argv[2]
+req = urllib.request.Request(gw + "/v1/models", headers={"Authorization": "Bearer test"})
+with urllib.request.urlopen(req, timeout=30) as r:
+    assert r.status == 200, r.status
+    body = json.loads(r.read().decode())
+assert body["data"][0]["id"] == "test-chat", body
+for _ in range(10):
+    try:
+        headers = json.load(open(capture + "/models_headers.json")); break
+    except (FileNotFoundError, json.JSONDecodeError):
+        time.sleep(0.5)
+else:
+    raise AssertionError("models headers capture missing")
+assert headers.get("Authorization") == "Bearer test", headers
+assert headers.get("X-Opencode-Session") == "gateway-default-v1", headers
+print("MODELS OK: auth + session header forwarded")
+PY
 
 python3 - "$GW_URL" "$CAPTURE" <<'PY'
 import json, sys, urllib.request, time

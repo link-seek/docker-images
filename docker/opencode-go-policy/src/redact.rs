@@ -304,12 +304,11 @@ mod tests {
             upstream_base: "http://x".into(),
             rules_file: std::path::PathBuf::from("/dev/null"),
             rules_url: String::new(),
-            denied_file: std::path::PathBuf::from("/dev/null"),
-            models_url: String::new(),
             rules_refresh: Duration::from_secs(60),
             upstream_timeout: Duration::from_secs(10),
             max_body: 1024,
             relay_key: None,
+            session_header: None,
             default_session: "s".into(),
         };
         let r = Redactor::new(&cfg);
@@ -361,12 +360,11 @@ mod tests {
                 upstream_base: "http://x".into(),
                 rules_file: std::path::PathBuf::from("guard/rules.json"),
                 rules_url: String::new(),
-                denied_file: std::path::PathBuf::from("/dev/null"),
-                models_url: String::new(),
                 rules_refresh: Duration::from_secs(60),
                 upstream_timeout: Duration::from_secs(10),
                 max_body: 1024,
                 relay_key: None,
+                session_header: None,
                 default_session: "s".into(),
             }).await;
         });

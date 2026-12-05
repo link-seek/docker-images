@@ -50,23 +50,7 @@ Connection: close
     let state = Arc::new(AppState {
         config: config.clone(),
         redactor,
-        models_cache: parking_lot::RwLock::new((std::time::Instant::now(), None)),
-        denied: parking_lot::RwLock::new(load_denied(&config)),
     });
 
     server::run(state).await;
-}
-
-fn load_denied(config: &Config) -> Vec<String> {
-    if let Ok(raw) = std::fs::read_to_string(&config.denied_file) {
-        if let Ok(v) = serde_json::from_str::<serde_json::Value>(&raw) {
-            if let Some(arr) = v.as_array() {
-                return arr.iter().filter_map(|x| x.as_str().map(|s| s.to_lowercase())).collect();
-            }
-            if let Some(arr) = v.get("denied").and_then(|x| x.as_array()) {
-                return arr.iter().filter_map(|x| x.as_str().map(|s| s.to_lowercase())).collect();
-            }
-        }
-    }
-    Vec::new()
 }

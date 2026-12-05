@@ -22,6 +22,8 @@ os.makedirs(CAPTURE_DIR, exist_ok=True)
 class Handler(http.server.BaseHTTPRequestHandler):
     def do_GET(self):
         if self.path.split("?")[0].rstrip("/") in ("/v1/models", "/models"):
+            with open(os.path.join(CAPTURE_DIR, "models_headers.json"), "w", encoding="utf-8") as f:
+                json.dump(dict(self.headers), f)
             self._reply(200, {"object": "list", "data": [{"id": "test-chat", "object": "model"}]})
         else:
             self._reply(404, {"error": {"message": "not found", "type": "not_found"}})

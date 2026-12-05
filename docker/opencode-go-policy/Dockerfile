@@ -13,11 +13,7 @@ RUN touch src/*.rs && cargo build --release --target x86_64-unknown-linux-musl
 FROM scratch
 COPY --from=builder /app/target/x86_64-unknown-linux-musl/release/opencode-go-policy /opg
 COPY docker/opencode-go-policy/guard/rules.json /app/rules.json
-COPY docker/opencode-go-policy/guard/models.json /app/models.json
-COPY docker/opencode-go-policy/guard/models-denied.json /app/models-denied.json
 ENV RULES_FILE=/app/rules.json
-ENV MODELS_FILE=/app/models.json
-ENV MODELS_DENIED_FILE=/app/models-denied.json
 ENV LISTEN=0.0.0.0:4000
 EXPOSE 4000
 ENTRYPOINT ["/opg"]
