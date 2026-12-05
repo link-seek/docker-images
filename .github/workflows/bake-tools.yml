@@ -113,7 +113,7 @@ jobs:
       k8s_secret_env_file: docker/opencode-tools/preflight-env.conf
       k8s_secret_name: opencode-xieyucheng-env
       k8s_namespace: opencode-xieyucheng
-      fine_test_hook: docker/opencode-tools/fine-test.sh
+      fine_test_hook: ${{ inputs.skip_preflight && 'none' || 'docker/opencode-tools/fine-test.sh' }}
       goss_dir: docker/opencode-tools
       goss_docker_args: --network host -e OPENCODE_SERVER_PASSWORD=gate-dummy
       goss_command: serve --port 4096 --hostname 127.0.0.1

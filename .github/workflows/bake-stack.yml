@@ -993,7 +993,7 @@ jobs:
           kubectl -n "$NS" get events --sort-by=.lastTimestamp 2>&1 | tail -8 || true
 
       - name: 本地细测（hook；实现按接口自带 verdict）
-        if: env.skip != 'true' && inputs.fine_test_hook != ''
+        if: env.skip != 'true' && inputs.fine_test_hook != '' && inputs.fine_test_hook != 'none'
         env:
           OPENCODE_API_KEY: ${{ secrets.OPENCODE_API_KEY }}
           SWR_USER: ${{ secrets.SWR_LOGIN_USER }}
