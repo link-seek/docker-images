@@ -4,7 +4,7 @@ appName: opencode
 appLabel: opencode-team
 image:
   repository: swr.cn-north-9.myhuaweicloud.com/link-seek/opencode-team
-  digest: sha256:40380fab65ab05cbce7fded42ed4ed2fb92a2f6f07c31cf2dd2b2539d15f9943
+  digest: sha256:f981dde9897bbd9a2aa5bf34204b2401481002c75e591445568153397b5ae731
 env:
   - name: PIPELINE_MANAGED
     value: "true"
