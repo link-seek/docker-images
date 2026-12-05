@@ -55,8 +55,8 @@ for _ in range(10):
         time.sleep(0.5)
 else:
     raise AssertionError("models headers capture missing")
-assert headers.get("Authorization") == "Bearer test", headers
-assert headers.get("X-Opencode-Session") == "gateway-default-v1", headers
+assert headers.get("authorization") == "Bearer test", headers
+assert headers.get("x-opencode-session") == "gateway-default-v1", headers
 print("MODELS OK: auth + session header forwarded")
 PY
 
