@@ -8,6 +8,7 @@
 #   1) identity：跑的必须是刚打出来的 digest（kubectl 读 deploy image）。
 #   2) E2E：port-forward svc → /v1/models（key 从预检 secret 实取，鉴权自洽；只读模型列表，不调上游）。
 set -euo pipefail
+HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
 NS="${K8S_NS:-litellm}"
 DEPLOY="${K8S_DEPLOY:-litellm-gateway}"
@@ -46,6 +47,15 @@ MASTER_KEY="$(kubectl -n "$NS" get secret litellm-env -o jsonpath='{.data.LITELL
 RESP="$(curl -sf -H "Authorization: Bearer $MASTER_KEY" http://127.0.0.1:14000/v1/models)"
 echo "$RESP" | python3 -c "import json,sys; d=json.load(sys.stdin); assert isinstance(d.get('data'),list) and len(d['data'])>0, 'empty model list'; print('models:', len(d['data']))"
 echo "E2E PASS: models-list"
+
+# --- E2E：密钥拦截 round-trip（去程 mask + 回程 restore，mock 上游，零真模型）---
+if [ "${E2E_CASES:-}" != "skip" ]; then
+  if command -v docker >/dev/null 2>&1; then
+    DIGEST="$DIGEST" bash "$HERE/e2e-cases/case-redact.sh"
+  else
+    echo "REDACT SKIP: docker not available (bake runner only)"
+  fi
+fi
 kill $PF_PID 2>/dev/null || true
 trap - EXIT
 echo "FINE PASS: 网关细测通过（k3d+Flux 同货，identity + models-list）"
