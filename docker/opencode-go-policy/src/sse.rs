@@ -29,27 +29,76 @@ pub fn transform(
                 Ok(c) => buf.extend_from_slice(&c),
                 Err(e) => { yield Err(e); return; }
             }
-            // process complete events
             while let Some(pos) = find_double_newline(&buf) {
-                let mut event: Vec<u8> = buf.drain(..=pos).collect();
+                let event: Vec<u8> = buf.drain(..=pos).collect();
                 let out = transform_event(&event, &redactor, &mut carry, &mut tools, false);
+                // OpenAI 兼容客户端(AI SDK)要求 tool_calls 出现在 finish_reason 之前。
+                // 旧的实现把 tool_calls 压到流末尾才补发，导致 finish_reason=tool_calls 时
+                // 客户端拿不到 tool_calls（deepseek 等模型空跑）。此处改为：带 finish 的事件
+                // 到达时，先把缓冲的 tool_calls 吐出去，再发 finish。
+                if event_has_finish(&event) && !tools.is_empty() {
+                    let t = release_tools(&mut tools, &redactor);
+                    if !t.is_empty() { yield Ok(Bytes::from(t)); }
+                }
                 if !out.is_empty() { yield Ok(Bytes::from(out)); }
             }
         }
         if !buf.is_empty() {
-            let out = transform_event(&buf, &redactor, &mut carry, &mut tools, true);
+            let event: Vec<u8> = std::mem::take(&mut buf);
+            let out = transform_event(&event, &redactor, &mut carry, &mut tools, true);
+            if event_has_finish(&event) && !tools.is_empty() {
+                let t = release_tools(&mut tools, &redactor);
+                if !t.is_empty() { yield Ok(Bytes::from(t)); }
+            }
             if !out.is_empty() { yield Ok(Bytes::from(out)); }
         }
-        // release buffered tool calls
-        for ((choice_idx, tool_idx), tb) in tools.iter() {
+        // 兜底：若流结束仍无 finish 事件，仍释放缓冲的 tool_calls
+        if !tools.is_empty() {
+            let t = release_tools(&mut tools, &redactor);
+            if !t.is_empty() { yield Ok(Bytes::from(t)); }
+        }
+        // flush carry
+        if !carry.is_empty() {
+            let fixed = redactor.restore_text(&carry);
+            yield Ok(Bytes::from(fixed.into_bytes()));
+        }
+    }
+}
+
+fn event_has_finish(event: &[u8]) -> bool {
+    let text = match std::str::from_utf8(event) { Ok(s) => s, Err(_) => return false };
+    for line in text.split('\n') {
+        let t = line.trim_start();
+        if let Some(rest) = t.strip_prefix("data:") {
+            let d = rest.trim();
+            if d.is_empty() || d == "[DONE]" { continue; }
+            if let Ok(v) = serde_json::from_str::<Value>(d) {
+                if let Some(arr) = v.get("choices").and_then(|c| c.as_array()) {
+                    for ch in arr {
+                        if ch.get("finish_reason").map(|f| !f.is_null()).unwrap_or(false) {
+                            return true;
+                        }
+                    }
+                }
+            }
+        }
+    }
+    false
+}
+
+fn release_tools(tools: &mut HashMap<(usize, usize), ToolBuf>, redactor: &Redactor) -> Vec<u8> {
+    let mut out: Vec<u8> = Vec::new();
+    let mut keys: Vec<(usize, usize)> = tools.keys().cloned().collect();
+    keys.sort();
+    for key in keys {
+        if let Some(tb) = tools.get(&key) {
             let restored = redactor.restore_text(&tb.args);
             let ev = serde_json::json!({
                 "choices": [{
-                    "index": choice_idx,
+                    "index": key.0,
                     "delta": {
-                        "content": null,
                         "tool_calls": [{
-                            "index": tool_idx,
+                            "index": key.1,
                             "id": tb.id.clone(),
                             "type": "function",
                             "function": {
@@ -61,18 +110,13 @@ pub fn transform(
                     "finish_reason": null
                 }]
             });
-            let mut out = Vec::new();
             out.extend_from_slice(b"data: ");
             out.extend_from_slice(serde_json::to_string(&ev).unwrap_or_default().as_bytes());
             out.extend_from_slice(b"\n\n");
-            yield Ok(Bytes::from(out));
-        }
-        // flush carry
-        if !carry.is_empty() {
-            let fixed = redactor.restore_text(&carry);
-            yield Ok(Bytes::from(fixed.into_bytes()));
         }
     }
+    tools.clear();
+    out
 }
 
 fn find_double_newline(buf: &[u8]) -> Option<usize> {
