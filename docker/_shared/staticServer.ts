@@ -14,6 +14,7 @@
 // export/check render local artifacts through the remote browser.
 import { promises as fs } from 'node:fs';
 import * as http from 'node:http';
+import { randomBytes } from 'node:crypto';
 import type { AddressInfo } from 'node:net';
 import * as os from 'node:os';
 import * as path from 'node:path';
@@ -97,6 +98,9 @@ export async function startStaticServer(root: string, options: StaticServerOptio
   const absRoot = path.resolve(root);
   const absEntry = options.entryPath ? path.resolve(absRoot, options.entryPath) : undefined;
   const remote = isRemoteBrowser();
+  // Binding 0.0.0.0 without a gate would publish the workspace to the cluster.
+  // Generate a fresh unguessable first path segment for every remote-served page.
+  const pathToken = options.pathToken ?? (remote ? randomBytes(16).toString('hex') : undefined);
   const bindHost = options.bindHost ?? (remote ? '0.0.0.0' : '127.0.0.1');
   const publicHost =
     options.publicHost ??
@@ -113,8 +117,8 @@ export async function startStaticServer(root: string, options: StaticServerOptio
       res.writeHead(400).end();
       return;
     }
-    if (options.pathToken) {
-      const prefix = `/${options.pathToken}/`;
+    if (pathToken) {
+      const prefix = `/${pathToken}/`;
       if (!rel.startsWith(prefix)) {
         res.writeHead(404).end();
         return;
@@ -151,7 +155,7 @@ export async function startStaticServer(root: string, options: StaticServerOptio
   });
   const { port } = server.address() as AddressInfo;
   return {
-    baseUrl: `http://${hostForUrl(publicHost)}:${port}/${options.pathToken ? `${options.pathToken}/` : ''}`,
+    baseUrl: `http://${hostForUrl(publicHost)}:${port}/${pathToken ? `${pathToken}/` : ''}`,
     close: () =>
       new Promise<void>((resolve) => {
         server.closeAllConnections?.();

@@ -107,7 +107,7 @@ fi
 
 smoke() { # 内置兜底：版本 + skill 文件存在（快、无网、无模型）
   $K8S_EXEC opencode --version
-  $K8S_EXEC test -f /root/.agents/skills/open-design/SKILL.md
+  $K8S_EXEC test -f /root/.agents/skills/feima-design/SKILL.md
   echo "E2E PASS: smoke"
 }
 
