@@ -165,7 +165,9 @@ fn transform_event(
                             carry.clear();
                             delta["content"] = serde_json::Value::String(fixed);
                         } else {
-                            let cut = if blob.len() > 128 { blob.len() - 128 } else { 0 };
+                            let mut cut = if blob.len() > 128 { blob.len() - 128 } else { 0 };
+                            // 切点必须落在 UTF-8 字符边界，否则多字节字符(中文等)被切断会 panic
+                            while cut > 0 && !blob.is_char_boundary(cut) { cut -= 1; }
                             let head = redactor.restore_text(&blob[..cut]);
                             let tail = blob[cut..].to_string();
                             *carry = tail;
