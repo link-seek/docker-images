@@ -37,6 +37,11 @@ on:
         required: false
         type: string
         default: "false"
+      k8s_app:
+        description: "预检 app（opencode=chart 预检；留空=跳过预检直接构建转正，仅限 k3d 预检故障时救急）"
+        required: false
+        type: string
+        default: "opencode"
   push:
     branches: [main]
     paths:
@@ -97,7 +102,7 @@ jobs:
       push_temp_to_ghcr: true
       ghcr_temp_only: true
       cache_to_ghcr: true
-      k8s_app: opencode
+      k8s_app: ${{ inputs.k8s_app }}
       k8s_manifest_repo: "" # 同仓 chart（PR3 起 k8s/opencode-* 已删，只留 chart 路径）
       # tools 没有独立的 "opencode" 部署：只有 xieyucheng / yingxin 两个生产实例，team 线另走 bake-team。
       k8s_helm_chart: charts/opencode
