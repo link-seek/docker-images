@@ -1050,7 +1050,14 @@ jobs:
               -t "${{ env.GHCR_IMAGE }}:$TAG" -t "${{ env.GHCR_IMAGE }}:latest" \
               "$SOURCE" || echo "GHCR retag skipped (org policy, SWR 为主)"
           fi
-          echo "released $TAG $DIGEST"
+          # 转正后 SWR 版本 tag 的真实 digest：临时/GHCR 源经 imagetools create 转正会被包成 OCI index，digest 会变。
+          # 必须以 SWR 侧 digest 为准，否则 release 元数据/下游 pin 会指向 SWR 不存在的 digest（2026-12 opencode-team 事故根因）。
+          ACTUAL="$(docker buildx imagetools inspect "${{ env.SWR_IMAGE }}:$TAG" --format '{{json .Manifest}}' 2>/dev/null | python3 -c "import json,sys; print(json.load(sys.stdin)['digest'])")"
+          if [ "$ACTUAL" != "$DIGEST" ]; then
+            echo "NOTE: 转正后 SWR digest=$ACTUAL ≠ 临时源 digest=$DIGEST；元数据以 SWR 为准"
+          fi
+          echo "DIGEST=$ACTUAL" >> "$GITHUB_ENV"
+          echo "released $TAG $ACTUAL (swr real digest)"
 
       - name: 发布后可拉验证（认证拉；失败整单红）
         if: env.skip != 'true' && github.ref == 'refs/heads/main'
@@ -1059,6 +1066,8 @@ jobs:
           TAG="${{ steps.build.outputs.tag }}"
           python3 scripts/verify_pull.py auth "${{ env.SWR_IMAGE }}:$TAG"
           python3 scripts/verify_pull.py auth "${{ env.SWR_IMAGE }}:latest"
+          # 按 digest 再验一次：digest 不在 SWR 直接红，堵住“release 记录错 digest”的漏网
+          python3 scripts/verify_pull.py auth "${{ env.SWR_IMAGE }}@${DIGEST:?DIGEST 未设置}"
 
       - name: 产出 releases 元数据（#317 item4 生产者）
         if: env.skip != 'true'
