@@ -92,7 +92,7 @@ command:
     exit-status: 0
 
   design-skill:
-    exec: "test -f /root/.agents/skills/open-design/SKILL.md && grep -c prepare_open_design_brief /root/.agents/skills/open-design/SKILL.md"
+    exec: "test -f /root/.agents/skills/feima-design/SKILL.md && grep -c prepare_feima_design_brief /root/.agents/skills/feima-design/SKILL.md"
     exit-status: 0
 
   design-browser-removed:
@@ -111,7 +111,7 @@ command:
     exit-status: 0
     timeout: 180000
     stdout:
-      - 'open-design'
+      - 'feima-design'
       - 'open-design-mcp'
 
   design-mcp-binary:
@@ -125,7 +125,7 @@ command:
     exit-status: 0
     timeout: 60000
     stderr:
-      - '[open-design]'
+      - '[feima-design]'
 
   msmtp:
     exec: "msmtp --version"
@@ -149,7 +149,7 @@ file:
     contents:
       - 'open-design-mcp'
 
-  /root/.agents/skills/open-design/SKILL.md:
+  /root/.agents/skills/feima-design/SKILL.md:
     exists: true
 
 

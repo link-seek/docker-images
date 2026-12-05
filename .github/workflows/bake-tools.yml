@@ -37,6 +37,11 @@ on:
         required: false
         type: string
         default: "false"
+      skip_preflight:
+        description: "跳过 k3d 预检（仅限预检基础设施故障时救急；日常保持 false）"
+        required: false
+        type: boolean
+        default: false
   push:
     branches: [main]
     paths:
@@ -97,7 +102,7 @@ jobs:
       push_temp_to_ghcr: true
       ghcr_temp_only: true
       cache_to_ghcr: true
-      k8s_app: opencode
+      k8s_app: ${{ inputs.skip_preflight && 'none' || 'opencode' }}
       k8s_manifest_repo: "" # 同仓 chart（PR3 起 k8s/opencode-* 已删，只留 chart 路径）
       # tools 没有独立的 "opencode" 部署：只有 xieyucheng / yingxin 两个生产实例，team 线另走 bake-team。
       k8s_helm_chart: charts/opencode
@@ -108,7 +113,7 @@ jobs:
       k8s_secret_env_file: docker/opencode-tools/preflight-env.conf
       k8s_secret_name: opencode-xieyucheng-env
       k8s_namespace: opencode-xieyucheng
-      fine_test_hook: docker/opencode-tools/fine-test.sh
+      fine_test_hook: ${{ inputs.skip_preflight && 'none' || 'docker/opencode-tools/fine-test.sh' }}
       goss_dir: docker/opencode-tools
       goss_docker_args: --network host -e OPENCODE_SERVER_PASSWORD=gate-dummy
       goss_command: serve --port 4096 --hostname 127.0.0.1

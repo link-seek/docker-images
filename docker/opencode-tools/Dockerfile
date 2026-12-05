@@ -11,13 +11,13 @@
 # 审计靠 bake run 日志（tag/digest），不在仓里记版本。
 ARG OPENCODE_TAG=2.4.3
 
-# --- open-design MCP server 从 git main 构建（含 PR #114「远程 CDP 浏览器」能力；npm 最新 0.4.0 未含）---
+# --- Feima Design（原 Open Design）MCP server 从上游 tag 构建（v0.5.0；skill 已改名 feima-design）---
 # 产物 out/index.js 由 esbuild 打成自包含 CJS（core + puppeteer-core 全 bundle），
 # 仅 content/sdk 两个外部依赖随 npm install 拉；构建独立放在 builder 阶段，不污染最终镜像层。
 # 版本 pin：ODK_REF（单源头）；bump=改这行发 PR。
 # digest-exempt: builder-stage（编译期，不发布）
 FROM node:22-bookworm-slim@sha256:be979e5523c76fa4d5ca4ebd3099078f220aa47ec39c48ad5b5df9314debd6eb AS odk-builder
-ARG ODK_REF=fcf21f35113a4d0ea116b4d50e2251b0c52fc8bd
+ARG ODK_REF=d3ed3c922f6dfd2441b208fdcc04e8712094f981
 RUN apt-get update && apt-get install -y --no-install-recommends git ca-certificates \
  && rm -rf /var/lib/apt/lists/*
 # 远程浏览器渲染修复（源码覆盖）：上游 startStaticServer 只绑 127.0.0.1，独立 Pod 的 browserless
@@ -30,7 +30,7 @@ RUN git clone https://github.com/feimacode/open-design-agent-kit /src \
  && npm ci --no-audit --no-fund \
  && npm run compile -w packages/mcp-server \
  && mkdir -p /out && npm pack -w packages/mcp-server --pack-destination /out \
- && cp -a /src/.agents/skills/open-design /out/open-design-skill
+ && cp -a /src/.agents/skills/feima-design /out/feima-design-skill
 
 # 底座 digest pin（2026-10-18，ubuntu 24.04 当日最新 manifest list，不断 arm 兼容）。
 # 行为=digest：重打即刷新底座；bump=改这行发 PR。
@@ -110,11 +110,11 @@ RUN npm install -g "agent-browser@${AGENT_BROWSER_VERSION}" lmnr-cli@0.5.10 \
  && agent-browser --version \
  && npm cache clean --force && rm -rf /root/.npm
 
-# 设计能力（feimacode/open-design-agent-kit，社区包）：
-# - skill：从 odk-builder（ODK_REF 固定）直接 COPY，构建期不再 npx 联网拉浮动 main。
+# 设计能力（feimacode/open-design-agent-kit，已改名 Feima Design）：
+# - skill：从 odk-builder（ODK_REF 固定 v0.5.0）直接 COPY，构建期不再 npx 联网拉浮动 main。
 # - MCP server：从 ODK_REF 构建安装。
 # - 版本 pin：ODK_REF（单源头）；bump=改那一行发 PR。
-COPY --from=odk-builder /out/open-design-skill /root/.agents/skills/open-design
+COPY --from=odk-builder /out/feima-design-skill /root/.agents/skills/feima-design
 COPY --from=odk-builder /out/feimacode-open-design-agent-kit-mcp-*.tgz /tmp/odk-mcp.tgz
 RUN npm install -g /tmp/odk-mcp.tgz \
  && command -v open-design-mcp \

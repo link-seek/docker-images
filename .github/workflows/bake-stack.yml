@@ -605,7 +605,7 @@ jobs:
           echo "DIGEST_SOURCE=$DIGEST_SOURCE" >> "$GITHUB_ENV"
 
       - name: k3d 起簇（新预检；与生产同版 k3s，GHCR 内源，--no-lb）
-        if: env.skip != 'true' && inputs.k8s_app != ''
+        if: env.skip != 'true' && inputs.k8s_app != '' && inputs.k8s_app != 'none'
         run: |
           set -euo pipefail
           curl -fsSL -o /tmp/k3d-install.sh https://raw.githubusercontent.com/k3d-io/k3d/main/install.sh
@@ -618,7 +618,7 @@ jobs:
           echo "K3D-GREEN $(kubectl get nodes -o jsonpath='{.items[0].status.nodeInfo.kubeletVersion}')"
 
       - name: flux 装控制器（新预检；同生产版）
-        if: env.skip != 'true' && inputs.k8s_app != ''
+        if: env.skip != 'true' && inputs.k8s_app != '' && inputs.k8s_app != 'none'
         run: |
           set -euo pipefail
           curl -fsSL -o /tmp/flux.tgz "${FLUX_CLI_TGZ}"
@@ -630,7 +630,7 @@ jobs:
           echo FLUX-GREEN
 
       - name: 取 manifest（新预检；同仓用当前分支，跨仓用 k8s_manifest_ref）
-        if: env.skip != 'true' && inputs.k8s_app != ''
+        if: env.skip != 'true' && inputs.k8s_app != '' && inputs.k8s_app != 'none'
         uses: actions/checkout@v4
         with:
           repository: ${{ inputs.k8s_manifest_repo != '' && inputs.k8s_manifest_repo || github.repository }}
@@ -644,7 +644,7 @@ jobs:
           sparse-checkout-cone-mode: false
 
       - name: flux 对账（新预检；digest 经 images 注入，免提交）
-        if: env.skip != 'true' && inputs.k8s_app != ''
+        if: env.skip != 'true' && inputs.k8s_app != '' && inputs.k8s_app != 'none'
         env:
           OPENCODE_API_KEY: ${{ secrets.OPENCODE_API_KEY }}
           SMTP_PASS: ${{ secrets.ENV_SMTP_PASS }}
@@ -977,7 +977,7 @@ jobs:
           fi # 结束：chart 预检走 helm template（上） vs kustomize（上上）
 
       - name: 预检诊断（新预检；失败时 dump，成功只留一行）
-        if: always() && env.skip != 'true' && inputs.k8s_app != ''
+        if: always() && env.skip != 'true' && inputs.k8s_app != '' && inputs.k8s_app != 'none'
         run: |
           set -euo pipefail
           NS="${{ inputs.k8s_namespace }}"; APP="${{ inputs.k8s_app }}"
@@ -993,7 +993,7 @@ jobs:
           kubectl -n "$NS" get events --sort-by=.lastTimestamp 2>&1 | tail -8 || true
 
       - name: 本地细测（hook；实现按接口自带 verdict）
-        if: env.skip != 'true' && inputs.fine_test_hook != ''
+        if: env.skip != 'true' && inputs.fine_test_hook != '' && inputs.fine_test_hook != 'none'
         env:
           OPENCODE_API_KEY: ${{ secrets.OPENCODE_API_KEY }}
           SWR_USER: ${{ secrets.SWR_LOGIN_USER }}
@@ -1011,7 +1011,7 @@ jobs:
           bash "${{ inputs.fine_test_hook }}"
 
       - name: 下线收尾-k3d（新预检；ephemeral 簇即焚）
-        if: always() && env.skip != 'true' && inputs.k8s_app != ''
+        if: always() && env.skip != 'true' && inputs.k8s_app != '' && inputs.k8s_app != 'none'
         run: |
           k3d cluster delete preflight || true
 
