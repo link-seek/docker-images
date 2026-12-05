@@ -34,21 +34,6 @@ pub fn client() -> Client<hyper_rustls::HttpsConnector<hyper_util::client::legac
     Client::builder(TokioExecutor::new()).build(connector)
 }
 
-pub async fn fetch_json(state: &AppState, url: &str) -> Option<Value> {
-    let client = client();
-    let req = Request::builder()
-        .method(Method::GET)
-        .uri(url)
-        .header("accept", "application/json")
-        .header(USER_AGENT, "opencode-go-policy")
-        .body(Full::new(Bytes::new()))
-        .ok()?;
-    let resp = tokio::time::timeout(Duration::from_secs(10), client.request(req)).await.ok()?.ok()?;
-    if !resp.status().is_success() { return None; }
-    let body = resp.into_body().collect().await.ok()?.to_bytes();
-    serde_json::from_slice(&body).ok()
-}
-
 pub async fn handle(req: Request<Incoming>, state: Arc<AppState>) -> Result<Response<BoxBody>, Infallible> {
     let method = req.method().clone();
     let uri = req.uri().clone();
@@ -67,30 +52,6 @@ pub async fn handle(req: Request<Incoming>, state: Arc<AppState>) -> Result<Resp
 
     state.redactor.refresh(&state.config).await;
 
-    // refresh denied list on mtime change
-    if let Ok(mt) = std::fs::metadata(&state.config.denied_file).and_then(|m| m.modified()) {
-        // store last mtime in denied? We just reload every request cheaply? File small; reload.
-        if let Ok(raw) = std::fs::read_to_string(&state.config.denied_file) {
-            let mut v = Vec::new();
-            if let Ok(j) = serde_json::from_str::<serde_json::Value>(&raw) {
-                if let Some(arr) = j.as_array() { v = arr.iter().filter_map(|x| x.as_str().map(|s| s.to_lowercase())).collect(); }
-                else if let Some(arr) = j.get("denied").and_then(|x| x.as_array()) { v = arr.iter().filter_map(|x| x.as_str().map(|s| s.to_lowercase())).collect(); }
-            }
-            *state.denied.write() = v;
-        }
-    }
-
-    // denylist
-    if path == "/v1/chat/completions" && !state.denied.read().is_empty() {
-        if let Some(v) = &json_body {
-            if let Some(m) = v.get("model").and_then(|x| x.as_str()) {
-                if state.denied.read().contains(&m.to_lowercase()) {
-                    return Ok(err_json(StatusCode::BAD_REQUEST, &format!("ModelBlocked: {} is denied by gateway policy (cost control). Ask the user to pick a cheaper model.", m)));
-                }
-            }
-        }
-    }
-
     if let Some(v) = &mut json_body {
         state.redactor.mask_json(v);
     }
@@ -106,8 +67,13 @@ pub async fn handle(req: Request<Incoming>, state: Arc<AppState>) -> Result<Resp
     for (k, v) in headers.iter() {
         if !hop_by_hop(k) { let _ = up_headers.insert(k.clone(), v.clone()); }
     }
-    // session header ensure
-    auth::ensure_session_header(&mut up_headers, &headers, &state.config.default_session);
+    // session header ensure (optional; unset = pure pass-through)
+    auth::ensure_session_header(
+        &mut up_headers,
+        &headers,
+        state.config.session_header.as_deref(),
+        &state.config.default_session,
+    );
     if !up_headers.contains_key(USER_AGENT) {
         up_headers.insert(USER_AGENT, "opencode-go-policy".parse().unwrap());
     }
