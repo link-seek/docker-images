@@ -14,6 +14,11 @@ on:
         description: "官方 tag（必填，如 2.3.0，无 v 前缀也行）"
         required: true
         type: string
+      image_tag:
+        description: "镜像 tag（留空=opencode_tag；同版本变体用，如 2.4.3-cloudrobo）"
+        required: false
+        type: string
+        default: ""
       e2e_cases:
         description: "E2E 名单（skip=只验版本+连通；空/full=全链路；本镜像无 cases 目录）"
         required: false
@@ -49,7 +54,7 @@ jobs:
       ghcr_image: ghcr.io/link-seek/opencode-team
       swr_image: swr.cn-north-9.myhuaweicloud.com/link-seek/opencode-team
       tag_mode: explicit
-      explicit_tag: ${{ inputs.opencode_tag }}
+      explicit_tag: ${{ inputs.image_tag != '' && inputs.image_tag || inputs.opencode_tag }}
       force_retag: ${{ inputs.force_retag }}
       build_args: |
         OPENCODE_TAG=${{ inputs.opencode_tag }}
