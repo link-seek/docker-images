@@ -2,7 +2,7 @@
 
 本文件**只**描述 `opencode-team`（部门共用精简线）镜像与部署，与 tools 线各自维护、互不照抄。
 
-- **team 线**：opencode + agent-browser（远程 browserless）+ cognee（长期记忆）+ 邮件 + obsutil + open-design。
+- **team 线**：opencode + agent-browser（远程 browserless）+ cognee（长期记忆）+ 邮件 + obsutil + open-design + CloudRobo。
 - **不含**：aliyun / hcloud / oci / wrangler / tailscale / lmnr / 本地 Chrome。
 - tools 线（整套云 CLI）见 `docker/opencode-tools/AGENTS.md`；浏览器两条线都一样走独立 browserless，镜像内无本地 Chrome。
 
@@ -29,9 +29,10 @@
 
 - `gh`（已登录；**经 wrapper 限制：仅 `gh issue create`**，其余命令被拒——见「GitHub（gh 受限）」）
 - url2hc 三条流水线：`download-to-obs.yml` / `img-to-swr.yml` / `build-to-swr.yml`
-- `obsutil`（华为云 OBS；`$OBS_ENDPOINT` / `$OBS_AK` / `$OBS_SK` 全走 env）
+- `obsutil`（华为云 OBS；`$OBS_ENDPOINT` / `$HUAWEI_CLOUD_AK` / `$HUAWEI_CLOUD_SK` 全走 env）
 - `agent-browser` + 远程 browserless（CDP）
 - `send-mail` / `fetch-mail`（163 SMTP/IMAP）
+- `cloudrobo`（CloudRobo 控制面 CLI + Python SDK，与 tools 线同版本；`cloudrobo <组> --help`、`python3 -c "from cloudrobo_core.sdk import ..."`）
 - open-design（MCP `open-design-mcp` + skill）
 - `cognee` 文件插件（长期记忆：`memory_search` / `memory_remember` 工具 + 自动召回/归档；身份固定为 `team`）
 - `ssh` / `sshpass`（openssh-client + 密码认证）：免密走 key/agent；只有密码时用 `SSHPASS="$PW" sshpass -e ssh -o StrictHostKeyChecking=accept-new user@host '<cmd>'`（`-p` 会把密码带进 ps，别用）。本线不在 tailnet，目标机走可达 IP/域名；私钥/密码不进镜像。
@@ -39,7 +40,7 @@
 ## 本线没有（不要照抄 tools 线的命令）
 
 `hcloud`、`aliyun`、`oci`、`tailscale`、`wrangler`、`lmnr`、本地 Chrome 本线均已砍掉（这些是与 tools 线的差异）。
-注意：无 `hcloud` 只表示没有 KooCLI 命令；**华为云 OBS 的 AK/SK（`$OBS_AK`/`$OBS_SK`）与 `$OBS_ENDPOINT` 必须保留**，obsutil 依赖它们，别当无用凭证删掉。
+注意：无 `hcloud` 只表示没有 KooCLI 命令；**华为云 OBS 的 AK/SK（`$HUAWEI_CLOUD_AK`/`$HUAWEI_CLOUD_SK`）与 `$OBS_ENDPOINT` 必须保留**，obsutil 依赖它们，别当无用凭证删掉。
 需要云资源时：查询/上传走 `obsutil`；Cloudflare 用 REST + `$CLOUDFLARE_API_TOKEN`；真需要整套云 CLI 就改走 tools 线，别在容器里手工装。
 
 # 密钥验证白名单（只读可直接跑；名单外先问）
@@ -70,10 +71,17 @@
 
 # OBS（本线专属）
 
-- 上传/下载一律用 `obsutil`，endpoint/AK/SK 走 `$OBS_ENDPOINT`/`$OBS_AK`/`$OBS_SK`，不落明文。
-- **华为云 AK/SK 必须保留**：`$OBS_AK`/`$OBS_SK`/`$OBS_ENDPOINT` 由 deployment 注入，是 obsutil 的凭据；砍的只是 `hcloud` 命令层，不是华为云凭证。缺凭证按报错补 Secret，不向用户索取。
+- 上传/下载一律用 `obsutil`，endpoint/AK/SK 走 `$OBS_ENDPOINT`/`$HUAWEI_CLOUD_AK`/`$HUAWEI_CLOUD_SK`，不落明文。
+- **华为云 AK/SK 必须保留**：`$HUAWEI_CLOUD_AK`/`$HUAWEI_CLOUD_SK`/`$OBS_ENDPOINT` 由 deployment 注入，是 obsutil（及 CloudRobo）的凭据；Secret 里的 key 名仍是 Infisical 现有的 `OBS_AK`/`OBS_SK`，容器 env 只保留 `HUAWEI_CLOUD_*` 一套。砍的只是 `hcloud` 命令层，不是华为云凭证。
 - 例：`obsutil ls obs://<bucket>/`、`obsutil cp <本地文件> obs://<bucket>/<key>`、`obsutil sign obs://<bucket>/<key>`（临时预签名）。
 - 预签名有效期按需给，别生成长期公开链接。
+
+# CloudRobo（控制面 CLI + Python SDK）
+
+- 已烘入 9 个控制面子包（core/asset/dataset/train/infer/dispatch/workspace/resource/robot），**不含** r2c/ingestion 数据面（Zenoh/opencv ~400M，且会降级 cryptography）。
+- 离线冒烟：`cloudrobo --version`、`cloudrobo --help`、`python3 -c "from cloudrobo_core.sdk import Config, HttpClient; Config()"`。
+- live 调用（如 `cloudrobo workspace list`）需要 `HUAWEI_CLOUD_AK` / `HUAWEI_CLOUD_SK`；容器 env 只有这一套（部署 `values-team.yaml` 用 `secretKeyRef` 从 Infisical 现有的 `OBS_AK`/`OBS_SK` key 映射，不复制值）。预检 Secret 是 dummy，e2e 自动 SKIP live、只跑离线冒烟。
+- SDK 文档/命令：`cloudrobo <组> --help`；不要装 `hw-cloudrobo-ingestion` / `hw-cloudrobo-r2c`（边缘运行时负责）。
 
 # Cloudflare（本线无 wrangler，用 REST + token）
 
