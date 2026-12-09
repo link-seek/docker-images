@@ -7,7 +7,7 @@
 # 注意：CI 全按 dispatch 必填参数构建，不读这里默认值；默认值只给本地 docker build 兜底。
 ARG BROWSERLESS_TAG=2.63.1
 # 底座 digest pin（v2.63.1 多架构 manifest，2026-11-24 解析）；bump = 改 tag@digest 这行。
-FROM ghcr.io/browserless/chromium:v2.64.4@sha256:cee2fee0b7c92dfb70f0ab0738801a358b8548e5fdb954d5ca9315e459d11a71
+FROM ghcr.io/browserless/chromium:v2.65.2@sha256:d422775be0a246a91d0b1474dbcd80c9f296ce38b6a884033ff34499c51a9d43
 
 USER root
 SHELL ["/bin/bash", "-c"]
