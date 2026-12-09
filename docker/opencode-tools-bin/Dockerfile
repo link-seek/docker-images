@@ -23,6 +23,8 @@ ARG FLUX_VERSION=2.10.1
 # 钉版本 + 校验 sha256，否则每次重打 digest 都会变（构建不可复现）。
 ARG HCLOUD_VERSION=7.3.12
 ARG HCLOUD_SHA256=cf0a4ffc75b62ebb6691a449855ef27281456e3879f8ff6510afb878ce4b1734
+# talosctl 与集群 Talos 版本对齐（A/B 均为 v1.14.7）；集群升版时同步 bump。
+ARG TALOSCTL_VERSION=1.14.7
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
       ca-certificates curl tar gzip \
@@ -72,6 +74,12 @@ RUN set -eux; ARCH="$(uname -m)"; case "$ARCH" in x86_64) A=amd64;; aarch64) A=a
     install -m 0755 /tmp/flux /out/flux; \
     rm -f /tmp/flux.tar.gz
 
+# talosctl：官方静态二进制（Talos 层运维：etcd/节点/apply-config）
+# 与 kubectl/flux 同属集群运维工具；API 证书校验依赖最终层的 ca-certificates。
+RUN set -eux; ARCH="$(uname -m)"; case "$ARCH" in x86_64) A=amd64;; aarch64) A=arm64;; *) echo "unsupported arch $ARCH"; exit 1;; esac; \
+    curl -fsSL -o /out/talosctl "https://github.com/siderolabs/talos/releases/download/v${TALOSCTL_VERSION}/talosctl-linux-${A}"; \
+    chmod 0755 /out/talosctl
+
 # tssh：仓内脚本（key-only SSH 包装；依赖主镜像的 /bin/sh 与 ssh）
 COPY docker/opencode-tools/tssh.sh /out/tssh
 RUN chmod 0755 /out/tssh
@@ -82,6 +90,7 @@ RUN set -eux; \
     /out/aliyun --version; \
     /out/kubectl version --client; \
     /out/flux --version; \
+    /out/talosctl version --client; \
     /out/tailscale version; \
     /out/tssh --help >/dev/null; \
     printf 'y\n' | /out/hcloud version
