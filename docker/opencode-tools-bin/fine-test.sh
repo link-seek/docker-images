@@ -5,7 +5,7 @@
 # 镜像只有 /tools（底座仅用于 initContainer 的 sh/cp）；所以：
 #   1) docker create + docker cp 抽出 /tools（这同时验证了镜像结构）
 #   2) 用 ubuntu:24.04（与主镜像同 glibc）挂载后逐个跑 --version
-#   3) tssh 是脚本，验证可执行 + --help 可用
+#   3) tssh 是脚本，验证可执行 + --help 可用；talosctl 验证 --client 版本输出
 # 主镜像的分工验证（PATH 注入、e2e）由 bake-tools 的 chart 预检负责，不在这里重复。
 set -euo pipefail
 
@@ -23,6 +23,7 @@ docker cp "$NAME:/tools/." /tmp/od-tools-bin/
 
 [ -s /tmp/od-tools-bin/gh ] || { echo "FAIL: /tools/gh 缺失"; exit 1; }
 [ -s /tmp/od-tools-bin/tssh ] || { echo "FAIL: /tools/tssh 缺失"; exit 1; }
+[ -s /tmp/od-tools-bin/talosctl ] || { echo "FAIL: /tools/talosctl 缺失"; exit 1; }
 
 docker run --rm -v /tmp/od-tools-bin:/tools:ro -w /tmp ubuntu:24.04 sh -c '
 set -eu
@@ -34,6 +35,7 @@ flux --version | head -1
 tailscale version | head -1
 printf "y\n" | hcloud version >/dev/null
 tssh --help >/dev/null
+talosctl version --client | head -2
 echo "TOOLS-OK: all binaries run"
 '
 

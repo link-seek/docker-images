@@ -18,7 +18,7 @@ command:
     exec: "agent-browser --version"
     exit-status: 0
 
-  # gh / tailscale / tailscaled / kubectl / flux / tssh 已拆到 opencode-tools-bin，
+  # gh / tailscale / tailscaled / kubectl / flux / talosctl / tssh 已拆到 opencode-tools-bin，
   # 由 chart 的 initContainer 注入；它们的版本与 dry-run 行为由
   # docker/opencode-tools-bin/fine-test.sh 和 e2e case-ssh 覆盖，这里不再断言。
 
