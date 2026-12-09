@@ -5,7 +5,13 @@
 #       base 的 kubectl/flux 已覆盖运维需要（helm release 由 flux 管，日志用 kubectl logs）。
 # 版本：底座 digest pin（不可变）。升级底座 = 改这一行发 PR（digest 即行为版本）；
 #       别人把 :tag 挪走/重建 tools 线，都不会影响我们的构建结果。
-FROM ghcr.io/link-seek/opencode-tools@sha256:715f8d498d4fc081244cf3cb480a5604a97fc43f0aafc1e7c8e89152a795b29c
+FROM swr.cn-north-9.myhuaweicloud.com/link-seek/opencode-tools-bin@sha256:a591a828cd03df16e241548d3c2596549d1437bffaa3331c43d672924b05dddd AS bin
+FROM swr.cn-north-9.myhuaweicloud.com/link-seek/opencode-tools@sha256:715f8d498d4fc081244cf3cb480a5604a97fc43f0aafc1e7c8e89152a795b29c
+
+# 静态 CLI 层（kubectl/flux/hcloud/aliyun/gh/tailscale/talosctl）直接烘进镜像，
+# 不依赖 chart 的 initContainer（ops-oc 是普通 Deployment）。
+COPY --from=bin /tools /opt/opencode-tools
+ENV PATH=/opt/opencode-tools:$PATH
 
 # 本地长期记忆：opencode-mem（tickernelz）。版本单源头 = 本 ARG，注入 opencode.json 后安装。
 ARG OPENCODE_MEM_VERSION=2.41.1
@@ -30,17 +36,6 @@ COPY docker/opencode-ops/AGENTS.md /root/.config/opencode/AGENTS.md
 COPY docker/opencode-ops/skills /root/.config/opencode/skills
 COPY docker/opencode-ops/ops-entrypoint.sh /usr/local/bin/ops-entrypoint.sh
 RUN chmod +x /usr/local/bin/ops-entrypoint.sh
-
-# Talos CLI：节点级运维（version / reboot / upgrade / etcd / apply-config）。
-# 版本与集群对齐（talos-ops: v1.14.7）。校验 sha256 后再安装。
-ARG TALOSCTL_VERSION=v1.14.7
-RUN set -eux; \
-    curl -fsSL -o /tmp/talosctl-linux-amd64 "https://github.com/siderolabs/talos/releases/download/${TALOSCTL_VERSION}/talosctl-linux-amd64"; \
-    curl -fsSL -o /tmp/sha256sum.txt "https://github.com/siderolabs/talos/releases/download/${TALOSCTL_VERSION}/sha256sum.txt"; \
-    cd /tmp; grep " talosctl-linux-amd64$" sha256sum.txt | sha256sum -c -; \
-    install -m 0755 /tmp/talosctl-linux-amd64 /usr/local/bin/talosctl; \
-    rm -f /tmp/talosctl-linux-amd64 /tmp/sha256sum.txt; \
-    talosctl version --client
 
 # OpenCode 默认项目目录；配合 /workspace 的 git init，worktree 功能可用
 WORKDIR /workspace
