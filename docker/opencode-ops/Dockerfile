@@ -5,7 +5,7 @@
 #       base 的 kubectl/flux 已覆盖运维需要（helm release 由 flux 管，日志用 kubectl logs）。
 # 版本：底座 digest pin（不可变）。升级底座 = 改这一行发 PR（digest 即行为版本）；
 #       别人把 :tag 挪走/重建 tools 线，都不会影响我们的构建结果。
-FROM swr.cn-north-9.myhuaweicloud.com/link-seek/opencode-tools@sha256:ae9658c3acb96d2ad6f1ebcea49230fa10ccf0918debb9a6e3a115a6e6569c6a
+FROM ghcr.io/link-seek/opencode-tools@sha256:715f8d498d4fc081244cf3cb480a5604a97fc43f0aafc1e7c8e89152a795b29c
 
 # 本地长期记忆：opencode-mem（tickernelz）。版本单源头 = 本 ARG，注入 opencode.json 后安装。
 ARG OPENCODE_MEM_VERSION=2.41.1
