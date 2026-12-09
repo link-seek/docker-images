@@ -80,7 +80,7 @@
 
 - 已烘入 9 个控制面子包（core/asset/dataset/train/infer/dispatch/workspace/resource/robot），**不含** r2c/ingestion 数据面（Zenoh/opencv ~400M，且会降级 cryptography）。
 - 离线冒烟：`cloudrobo --version`、`cloudrobo --help`、`python3 -c "from cloudrobo_core.sdk import Config, HttpClient; Config()"`。
-- live 调用（如 `cloudrobo workspace list`）需要 `HUAWEI_CLOUD_AK` / `HUAWEI_CLOUD_SK`；本线 Secret 目前只有 `OBS_AK`/`OBS_SK`（同为华为云 AK/SK），未注入时 e2e 自动 SKIP、只跑离线冒烟。
+- live 调用（如 `cloudrobo workspace list`）需要 `HUAWEI_CLOUD_AK` / `HUAWEI_CLOUD_SK`；部署侧 `values-team.yaml` 已把这两个 env 映射到同一对 `OBS_AK`/`OBS_SK` Secret key（同一华为云 AK/SK，不复制值）。预检 Secret 是 dummy，e2e 自动 SKIP live、只跑离线冒烟。
 - SDK 文档/命令：`cloudrobo <组> --help`；不要装 `hw-cloudrobo-ingestion` / `hw-cloudrobo-r2c`（边缘运行时负责）。
 
 # Cloudflare（本线无 wrangler，用 REST + token）

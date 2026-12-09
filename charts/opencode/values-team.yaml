@@ -36,6 +36,12 @@ env:
     secretKey: OBS_AK
   - name: OBS_SK
     secretKey: OBS_SK
+  # CloudRobo SDK 只读 HUAWEI_CLOUD_AK/SK（不回落 OBS_*）；同一对华为云 AK/SK，
+  # 这里直接引用同一 Secret key，不复制值。
+  - name: HUAWEI_CLOUD_AK
+    secretKey: OBS_AK
+  - name: HUAWEI_CLOUD_SK
+    secretKey: OBS_SK
   - name: OBS_ENDPOINT
     value: https://obs.cn-north-9.myhuaweicloud.com
   - name: GH_TOKEN
