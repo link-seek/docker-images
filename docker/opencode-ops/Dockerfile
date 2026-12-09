@@ -31,6 +31,17 @@ COPY docker/opencode-ops/skills /root/.config/opencode/skills
 COPY docker/opencode-ops/ops-entrypoint.sh /usr/local/bin/ops-entrypoint.sh
 RUN chmod +x /usr/local/bin/ops-entrypoint.sh
 
+# Talos CLI：节点级运维（version / reboot / upgrade / etcd / apply-config）。
+# 版本与集群对齐（talos-ops: v1.14.7）。校验 sha256 后再安装。
+ARG TALOSCTL_VERSION=v1.14.7
+RUN set -eux; \
+    curl -fsSL -o /tmp/talosctl "https://github.com/siderolabs/talos/releases/download/${TALOSCTL_VERSION}/talosctl-linux-amd64"; \
+    curl -fsSL -o /tmp/sha256sum.txt "https://github.com/siderolabs/talos/releases/download/${TALOSCTL_VERSION}/sha256sum.txt"; \
+    cd /tmp; grep " talosctl-linux-amd64$" sha256sum.txt | sha256sum -c -; \
+    install -m 0755 /tmp/talosctl /usr/local/bin/talosctl; \
+    rm -f /tmp/talosctl /tmp/sha256sum.txt; \
+    talosctl version --client
+
 # OpenCode 默认项目目录；配合 /workspace 的 git init，worktree 功能可用
 WORKDIR /workspace
 
