@@ -36,6 +36,33 @@ command:
     exec: "markitdown --version"
     exit-status: 0
 
+  cloudrobo-cli:
+    exec: "cloudrobo --version"
+    exit-status: 0
+    stdout:
+      - 'cloudrobo, version'
+
+  cloudrobo-groups:
+    exec: "cloudrobo --help"
+    exit-status: 0
+    stdout:
+      - 'workspace'
+      - 'robot'
+      - 'config'
+
+  cloudrobo-sdk:
+    exec: "python3 -c \"from cloudrobo_core.sdk import Config, HttpClient; Config(); print('sdk-ok')\""
+    exit-status: 0
+    stdout:
+      - 'sdk-ok'
+
+  crypto-guard:
+    # 与 tools 线同源护栏：CloudRobo 依赖不得把 cryptography 降回 <46（CVE-2026-26007）
+    exec: "python3 -c \"import cryptography; v=cryptography.__version__; assert int(v.split('.')[0])>=46, v; print('crypto-ok', v)\""
+    exit-status: 0
+    stdout:
+      - 'crypto-ok'
+
   md2html:
     exec: "python3 /usr/local/lib/send-mail/md2html.py"
     exit-status: 2
