@@ -35,11 +35,11 @@ RUN chmod +x /usr/local/bin/ops-entrypoint.sh
 # 版本与集群对齐（talos-ops: v1.14.7）。校验 sha256 后再安装。
 ARG TALOSCTL_VERSION=v1.14.7
 RUN set -eux; \
-    curl -fsSL -o /tmp/talosctl "https://github.com/siderolabs/talos/releases/download/${TALOSCTL_VERSION}/talosctl-linux-amd64"; \
+    curl -fsSL -o /tmp/talosctl-linux-amd64 "https://github.com/siderolabs/talos/releases/download/${TALOSCTL_VERSION}/talosctl-linux-amd64"; \
     curl -fsSL -o /tmp/sha256sum.txt "https://github.com/siderolabs/talos/releases/download/${TALOSCTL_VERSION}/sha256sum.txt"; \
     cd /tmp; grep " talosctl-linux-amd64$" sha256sum.txt | sha256sum -c -; \
-    install -m 0755 /tmp/talosctl /usr/local/bin/talosctl; \
-    rm -f /tmp/talosctl /tmp/sha256sum.txt; \
+    install -m 0755 /tmp/talosctl-linux-amd64 /usr/local/bin/talosctl; \
+    rm -f /tmp/talosctl-linux-amd64 /tmp/sha256sum.txt; \
     talosctl version --client
 
 # OpenCode 默认项目目录；配合 /workspace 的 git init，worktree 功能可用
