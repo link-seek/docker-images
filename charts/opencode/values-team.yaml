@@ -32,12 +32,8 @@ env:
     secretKey: LITELLM_API_KEY
   - name: MAAS_KEY
     secretKey: MAAS_KEY
-  - name: OBS_AK
-    secretKey: OBS_AK
-  - name: OBS_SK
-    secretKey: OBS_SK
-  # CloudRobo SDK 只读 HUAWEI_CLOUD_AK/SK（不回落 OBS_*）；同一对华为云 AK/SK，
-  # 这里直接引用同一 Secret key，不复制值。
+  # 华为云 AK/SK 容器内统一用 HUAWEI_CLOUD_AK/HUAWEI_CLOUD_SK（CloudRobo SDK 只认这两个）；
+  # OBS_AK/OBS_SK 是 Infisical 现有 Secret key 名（存储层），这里仅 alias，不再注入 OBS_* env。
   - name: HUAWEI_CLOUD_AK
     secretKey: OBS_AK
   - name: HUAWEI_CLOUD_SK
