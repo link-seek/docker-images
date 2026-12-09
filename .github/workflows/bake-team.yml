@@ -72,6 +72,9 @@ jobs:
       k8s_namespace: opencode-team
       fine_test_hook: docker/opencode-team/fine-test.sh
       goss_dir: docker/opencode-team
+      # 镜像 tag 可以是变体（如 2.4.3-cloudrobo），opencode 版本单独传给 goss。
+      goss_vars: |
+        OPENCODE_VERSION: "${{ inputs.opencode_tag }}"
       goss_docker_args: --network host -e OPENCODE_SERVER_PASSWORD=gate-dummy
       goss_command: serve --port 4096 --hostname 127.0.0.1
       e2e_cases: ${{ inputs.e2e_cases }}

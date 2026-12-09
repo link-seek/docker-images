@@ -6,7 +6,7 @@ command:
     exec: "opencode --version"
     exit-status: 0
     stdout:
-      - '{{ .Vars.TAG }}'
+      - '{{ .Vars.OPENCODE_VERSION }}'
 
   node:
     exec: "node --version"
