@@ -10,7 +10,7 @@ ARG TAILSCALE_VERSION=1.102.4
 # tailscale 官方静态二进制下载（上游 litellm 底座是 Wolfi，无 apt-get；
 # 用 ubuntu 阶段下载再 COPY，静态二进制底座无关；与 opencode-tools 同版本 pin）。
 # digest-exempt: builder-stage（仅下载 tailscale 静态二进制，不发布）
-FROM ubuntu:24.04@sha256:261d8cb462e9e7dba34577fd5e443220b1d9cc650157958bbab4523a5c5124e2 AS ts-fetch
+FROM ubuntu:24.04@sha256:168a88cc61bdd95c8f871e3903d4e0a525e340c2b28a70dadd6d1503ecc7c391 AS ts-fetch
 ARG TAILSCALE_VERSION=1.102.4
 RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates curl \
  && rm -rf /var/lib/apt/lists/* \
