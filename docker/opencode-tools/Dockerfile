@@ -136,6 +136,18 @@ RUN npm install -g /tmp/odk-mcp.tgz \
 # 2.1.4 实测 daemon 只读 opencode.json，.jsonc 同内容零命中（debug config 0 结果）。
 COPY docker/opencode-tools/AGENTS.md /root/.config/opencode/
 COPY docker/opencode-tools/opencode.jsonc /root/.config/opencode/opencode.json
+# git 默认走 SSH（github.com 被 SNI 阻断时 HTTPS 不可用；SSH 443 可达）：
+# - 全局 insteadOf：任何 https://github.com/... 读写自动改写为 SSH
+# - gh CLI 默认协议 ssh（gh repo clone / gh auth git-credential）
+# - SSH 路由：github.com → ssh.github.com:443（22 可能被封，443 通用）
+# 密钥本身不进镜像，运行时挂载到 ~/.ssh/id_ed25519 / id_rsa / id_github 等默认名；
+# 没有 key 时这些配置只是 inert，不会阻塞启动。
+RUN git config --global url."git@github.com:".insteadOf "https://github.com/" \
+ && mkdir -p /root/.config/gh \
+ && printf 'git_protocol: ssh\n' > /root/.config/gh/config.yml \
+ && mkdir -p /root/.ssh \
+ && printf '%s\n' 'Host github.com' '  HostName ssh.github.com' '  Port 443' '  User git' '  ServerAliveInterval 30' '  ControlMaster auto' '  ControlPath ~/.ssh/cm-%r@%h:%p' '  ControlPersist 10m' > /root/.ssh/config \
+ && chmod 600 /root/.ssh/config
 # opencode-cognee 插件烘入（纯 TS，零 runtime 依赖；每用户数据集 + REST）。
 # OpenCode 只扫描 ~/.config/opencode/{plugin,plugins}/*.{ts,js} 作为文件插件；
 # 插件从 git tag tarball 安装（含 index.ts + lib.ts； OpenCode/bun 解析相对导入）。

@@ -143,6 +143,24 @@ command:
     stdout:
       - 'sshpass'
 
+  git-default-ssh:
+    exec: "git config --global --get url.git@github.com:.insteadof"
+    exit-status: 0
+    stdout:
+      - 'https://github.com/'
+
+  gh-default-ssh:
+    exec: "grep -q '^git_protocol: ssh$' /root/.config/gh/config.yml && echo ok"
+    exit-status: 0
+    stdout:
+      - 'ok'
+
+  ssh-config-443:
+    exec: "grep -q 'HostName ssh.github.com' /root/.ssh/config && grep -q 'Port 443' /root/.ssh/config && echo ok"
+    exit-status: 0
+    stdout:
+      - 'ok'
+
 file:
   /root/.config/opencode/opencode.json:
     exists: true
