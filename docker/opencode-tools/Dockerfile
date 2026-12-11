@@ -40,8 +40,8 @@ USER root
 SHELL ["/bin/bash", "-c"]
 
 # 安全基线（Trivy 门）：底座 digest 自带 apt 旧版，noble-updates 已有高危修复（CVE-2026-109518）；
-# 定向 --only-upgrade 这两包，不全量 upgrade（减少漂移面）。
-RUN apt-get update && apt-get install -y --no-install-recommends --only-upgrade apt libapt-pkg6.0t64 \
+# 定向 --only-upgrade apt/libapt + glibc（CVE-2026-136270 修在 2.39-0ubuntu8.13），不全量 upgrade（减少漂移面）。
+RUN apt-get update && apt-get install -y --no-install-recommends --only-upgrade apt libapt-pkg6.0t64 libc6 libc-bin \
  && rm -rf /var/lib/apt/lists/* \
  && apt --version
 

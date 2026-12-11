@@ -101,9 +101,10 @@ FROM ubuntu:24.04@sha256:168a88cc61bdd95c8f871e3903d4e0a525e340c2b28a70dadd6d150
 
 # 与主镜像同一条安全基线（否则 Trivy 会在旧 apt 上报 CVE，和主镜像不一致）。
 # ca-certificates 必须有：工具可能在裸镜像里被直接执行（CI 探针），没有根证书 TLS 会失败。
+# glibc CVE-2026-136270 修在 2.39-0ubuntu8.13，与主镜像一致。
 RUN apt-get update \
  && apt-get install -y --no-install-recommends ca-certificates \
- && apt-get install -y --no-install-recommends --only-upgrade apt libapt-pkg6.0t64 \
+ && apt-get install -y --no-install-recommends --only-upgrade apt libapt-pkg6.0t64 libc6 libc-bin \
  && rm -rf /var/lib/apt/lists/*
 RUN test -s /etc/ssl/certs/ca-certificates.crt
 

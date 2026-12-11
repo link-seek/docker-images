@@ -173,3 +173,8 @@ CVE-2026-140250 exp:2027-02-28
 CVE-2026-140251 exp:2027-02-28
 CVE-2026-140252 exp:2027-02-28
 GHSA-jp3c-6v3g-mpxv exp:2027-02-28
+
+# 2026-12-11 tools-bin bake 认领：官方 CLI 二进制肚子里的 klauspost/compress CVE-2026-116591
+# （aliyun 1.17.8、flux 1.20.1；修在 1.20.2）。第三方 Go 二进制，无监听面、无升级路径（跟官方版本）；
+# glibc CVE-2026-136270 已在 Dockerfile 里 --only-upgrade 修复，不认领。等上游修版即清本条，exp 到期重审。
+CVE-2026-116591 exp:2027-03-31
