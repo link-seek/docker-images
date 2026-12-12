@@ -11,7 +11,7 @@ env:
   - name: TMPDIR
     value: /tmp
   - name: LITELLM_BASE_URL
-    value: http://litellm-gateway.litellm.svc.cluster.local:4000
+    value: http://opencode-go-policy.gateway.svc.cluster.local:14002
   - name: SSH_TARGETS
     value: "mesh-hw-21 mesh-hw-41"
   - name: SMTP_HOST
