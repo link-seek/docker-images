@@ -46,7 +46,7 @@
 #   tools_image_ref  静态工具镜像（repo@sha256:...）；非空时 import 进 k3d，并把 chart 的 tools.* 指过去。
 ## secrets: gh_token（gh api 用，PAT）、OPENCODE_API_KEY（真 key 细测）、SWR_LOGIN_USER/PASS、
 #          ENV_SMTP_PASS（新预检 mail 用例，无则 fail-closed 提示补仓 secret）、
-#          OCI_*（runner 侧探针直验钥匙；标识符在 manifest 明文，secret 只留 KEY_CONTENT；没传则跳过）
+#          OCI_*（runner 侧探针直验钥匙；标识符走 vars 明文变量，secret 只留 KEY_CONTENT；没传则跳过）
 #
 # 固定四拍：build（temp tag）→ 预检（k8s_app 非空：k3d+Flux 同货验证；空：跳过预检）
 #           → 本地细测（hook）→ 转正（retag 不 rebuild）。
@@ -648,10 +648,10 @@ jobs:
         env:
           OPENCODE_API_KEY: ${{ secrets.OPENCODE_API_KEY }}
           SMTP_PASS: ${{ secrets.ENV_SMTP_PASS }}
-          OCI_U: ${{ secrets.OCI_USER_OCID }}
-          OCI_FP: ${{ secrets.OCI_FINGERPRINT }}
-          OCI_T: ${{ secrets.OCI_TENANCY_OCID }}
-          OCI_R: ${{ secrets.OCI_REGION }}
+          OCI_U: ${{ vars.OCI_USER_OCID || secrets.OCI_USER_OCID }}
+          OCI_FP: ${{ vars.OCI_FINGERPRINT || secrets.OCI_FINGERPRINT }}
+          OCI_T: ${{ vars.OCI_TENANCY_OCID || secrets.OCI_TENANCY_OCID }}
+          OCI_R: ${{ vars.OCI_REGION || secrets.OCI_REGION }}
           OCI_KEY: ${{ secrets.OCI_API_PRIVATE_KEY }}
           ALI_U: ${{ secrets.ALI_AK }}
           ALI_S: ${{ secrets.ALI_SK }}
