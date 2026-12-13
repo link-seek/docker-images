@@ -21,13 +21,6 @@ on:
         required: false
         type: string
         default: ""
-  push:
-    branches: [main]
-    paths:
-      - docker/omnara-api-k8s/fine-test.sh
-      - .github/workflows/bake-omnara-api-k8s.yml
-      - .github/workflows/bake-stack.yml
-
 permissions:
   contents: read
   packages: write

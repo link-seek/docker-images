@@ -42,16 +42,6 @@ on:
         required: false
         type: boolean
         default: false
-  push:
-    branches: [main]
-    paths:
-      - docker/opencode-tools/Dockerfile
-      - docker/opencode-tools/**
-      - docker/opencode-tools-bin/**
-      - charts/opencode/**
-      - .github/workflows/bake-tools.yml
-      - .github/workflows/bake-stack.yml
-
 permissions:
   contents: read
   packages: write
