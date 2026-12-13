@@ -173,3 +173,7 @@ CVE-2026-140250 exp:2027-02-28
 CVE-2026-140251 exp:2027-02-28
 CVE-2026-140252 exp:2027-02-28
 GHSA-jp3c-6v3g-mpxv exp:2027-02-28
+
+# 2026-12-13 temporary Omnara test image build: base-image HIGHs with upstream fixes pending base bump.
+CVE-2026-136270 exp:2027-01-31
+CVE-2026-140044 exp:2027-01-31
