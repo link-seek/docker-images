@@ -1,10 +1,12 @@
 # team 实例：与 values.yaml 默认值的差异。
+# digest 必须与 k8s-platform/clusters/prod/apps-staged/opencode/deployment-opencode-team.yaml 一致；
+# 在 HelmRelease 迁移完成前，线上 pin 仍由 staged 清单承担。
 namespace: opencode-team
 appName: opencode
 appLabel: opencode-team
 image:
   repository: swr.cn-north-9.myhuaweicloud.com/link-seek/opencode-team
-  digest: sha256:f981dde9897bbd9a2aa5bf34204b2401481002c75e591445568153397b5ae731
+  digest: sha256:969aec251eaeae439076ad818f4ff133c312057208ddc74d896e4fcf69907e55
 env:
   - name: PIPELINE_MANAGED
     value: "true"

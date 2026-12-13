@@ -9,6 +9,8 @@ image:
 tools:
   enabled: true
   image:
+    # 与线上 staged 的 tools-bin digest 对齐；tag 保留便于人读。
+    digest: sha256:a591a828cd03df16e241548d3c2596549d1437bffaa3331c43d672924b05dddd
     tag: "2.4.3"
 env:
   - name: PIPELINE_MANAGED
