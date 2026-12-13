@@ -33,7 +33,9 @@
       "npm": "@ai-sdk/openai-compatible",
       "name": "OpenDesign Go",
       "options": {
-        "baseURL": "https://amr-link.open-design.ai/v1",
+        // 走自家脱敏网关（gateway/opendesign-go-policy:14003，上游 amr-link）：
+        // 与 opencode-go 的 LITELLM_BASE_URL 同款 env 注入；未注入该 env 的实例不能使用 corouter。
+        "baseURL": "{env:COROUTER_BASE_URL}",
         "apiKey": "{env:COROUTER_API_KEY}"
       },
       "models": {

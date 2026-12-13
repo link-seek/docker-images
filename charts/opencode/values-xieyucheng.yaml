@@ -27,6 +27,8 @@ env:
     value: "1"
   - name: LITELLM_BASE_URL
     value: http://opencode-go-policy.gateway.svc.cluster.local:14002
+  - name: COROUTER_BASE_URL
+    value: http://opendesign-go-policy.gateway.svc.cluster.local:14003
   - name: SSH_TARGETS
     value: "mesh-hw-21 mesh-hw-41"
   - name: SMTP_HOST

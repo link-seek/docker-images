@@ -17,6 +17,11 @@ on:
         description: "官方 tag（必填，如 2.1.4，无 v 前缀也行）"
         required: true
         type: string
+      image_tag:
+        description: "镜像 tag（留空=opencode_tag；同版本变体用，如 2.4.3-corouter-gw）"
+        required: false
+        type: string
+        default: ""
       e2e_cases:
         description: "E2E 名单（空=full 全量；skip跳过；full全跑；逗号名单指定）"
         required: false
@@ -58,7 +63,7 @@ jobs:
       ghcr_image: ghcr.io/link-seek/opencode-tools-bin
       swr_image: swr.cn-north-9.myhuaweicloud.com/link-seek/opencode-tools-bin
       tag_mode: explicit
-      explicit_tag: ${{ inputs.opencode_tag }}
+      explicit_tag: ${{ inputs.image_tag != '' && inputs.image_tag || inputs.opencode_tag }}
       force_retag: ${{ inputs.force_retag }}
       layer_size_limit_mb: ${{ inputs.layer_size_limit_mb }}
       ghcr_temp_only: true
@@ -83,7 +88,7 @@ jobs:
       ghcr_image: ghcr.io/link-seek/opencode-tools
       swr_image: swr.cn-north-9.myhuaweicloud.com/link-seek/opencode-tools
       tag_mode: explicit
-      explicit_tag: ${{ inputs.opencode_tag }}
+      explicit_tag: ${{ inputs.image_tag != '' && inputs.image_tag || inputs.opencode_tag }}
       force_retag: ${{ inputs.force_retag }}
       layer_size_limit_mb: ${{ inputs.layer_size_limit_mb }}
       k8s_skip_sidecar: ${{ inputs.k8s_skip_sidecar == 'true' }}
