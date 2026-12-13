@@ -110,6 +110,8 @@ jobs:
       k8s_namespace: opencode-xieyucheng
       fine_test_hook: ${{ inputs.skip_preflight && 'none' || 'docker/opencode-tools/fine-test.sh' }}
       goss_dir: docker/opencode-tools
+      goss_vars: |
+        VERSION: "${{ inputs.opencode_tag }}"
       goss_docker_args: --network host -e OPENCODE_SERVER_PASSWORD=gate-dummy
       goss_command: serve --port 4096 --hostname 127.0.0.1
       e2e_cases: ${{ inputs.e2e_cases }}

@@ -1,6 +1,7 @@
 # opencode-tools 成品自检（dgoss，pin v0.4.10）。
 # 用法：GOSS_FILE=goss-bake.yaml GOSS_VARS=<vars> dgoss run ... <image> serve ...
-# TAG / MEM_PIN 由 bake-tools.yml 经 --vars 注入，避免版本号在仓内两处手抄。
+# TAG / VERSION / MEM_PIN 由 bake-tools.yml 经 --vars 注入，避免版本号在仓内两处手抄。
+# TAG 是镜像 tag（变体时如 2.4.3-corouter-gw），VERSION 是官方 opencode 版本（2.4.3），版本断言用 VERSION。
 # entrypoint/cmd 验 /proc/1/cmdline（PID 1 = 镜像入口，dgoss 起的 serve 进程）。
 
 command:
@@ -8,7 +9,7 @@ command:
     exec: "opencode --version"
     exit-status: 0
     stdout:
-      - '{{ .Vars.TAG }}'
+      - '{{ .Vars.VERSION }}'
 
   node:
     exec: "node --version"
