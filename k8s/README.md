@@ -6,9 +6,6 @@
 | 目录 | 状态 |
 |---|---|
 | `erpnext/` | 与线上已漂移（PVC storageClass/RWX 改动未回写）；线上以 k8s-platform 为准 |
-| `litellm/` | 对应服务已退役（litellm-prod 已删；`litellm.linkseek.net.cn` → go-proxy）；仅留作 bake-gateway 夹具 |
-| `omnara/`、`omnara-overlays/` | 旧生产变体（v0.2.27），线上是 0.2.29-k8s.6 POC；仅留作夹具 |
-| `cognee-trial/` | 线上以 k8s-platform 为准（PVC 已改 longhorn） |
 
 审计依据：`k8s-platform/docs/runbooks/prod-docker-images-audit.md`。
 

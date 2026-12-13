@@ -14,14 +14,6 @@ on:
         description: "上游 tag（必填，如 2.63.1，无 v 前缀也行）"
         required: true
         type: string
-  push:
-    branches: [main]
-    paths:
-      - docker/browserless-cjk/Dockerfile
-      - docker/browserless-cjk/**
-      - .github/workflows/bake-browserless-cjk.yml
-      - .github/workflows/bake-stack.yml
-
 permissions:
   contents: read
   packages: write
