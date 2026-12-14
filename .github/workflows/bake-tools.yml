@@ -63,7 +63,8 @@ jobs:
       ghcr_image: ghcr.io/link-seek/opencode-tools-bin
       swr_image: swr.cn-north-9.myhuaweicloud.com/link-seek/opencode-tools-bin
       tag_mode: explicit
-      explicit_tag: ${{ inputs.image_tag != '' && inputs.image_tag || inputs.opencode_tag }}
+      # bin 与主镜像同 tag 会互相踩不可变版本 tag：主镜像用 image_tag，bin 用 image_tag-bin。
+      explicit_tag: ${{ inputs.image_tag != '' && format('{0}-bin', inputs.image_tag) || inputs.opencode_tag }}
       force_retag: ${{ inputs.force_retag }}
       layer_size_limit_mb: ${{ inputs.layer_size_limit_mb }}
       ghcr_temp_only: true
