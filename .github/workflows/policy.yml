@@ -4,6 +4,7 @@ name: policy
 # 全量 PR 触发（无 paths 过滤），可直接进 branch protection required checks。
 on:
   pull_request:
+  merge_group:
   workflow_dispatch:
 
 permissions:
