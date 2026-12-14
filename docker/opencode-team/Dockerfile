@@ -143,7 +143,7 @@ RUN git config --global url."git@github.com:".insteadOf "https://github.com/" \
  && mkdir -p /root/.config/gh \
  && printf 'git_protocol: ssh\n' > /root/.config/gh/config.yml \
  && mkdir -p /root/.ssh \
- && printf '%s\n' 'Host github.com' '  HostName ssh.github.com' '  Port 443' '  User git' '  ServerAliveInterval 30' '  ControlMaster auto' '  ControlPath ~/.ssh/cm-%r@%h:%p' '  ControlPersist 10m' > /root/.ssh/config \
+ && printf '%s\n' 'Host github.com' '  HostName ssh.github.com' '  Port 443' '  User git' '  StrictHostKeyChecking accept-new' '  ServerAliveInterval 30' '  ControlMaster auto' '  ControlPath ~/.ssh/cm-%r@%h:%p' '  ControlPersist 10m' > /root/.ssh/config \
  && chmod 600 /root/.ssh/config
 # opencode-cognee 文件插件（与 tools 线同版本；OpenCode 目录扫描加载，不写 jsonc plugins 数组）。
 # 2026-11-27 起 opencode-mem 已下线：旧库迁入 Cognee（u_team），归档见 PVC 下 opencode-mem.retired-*。

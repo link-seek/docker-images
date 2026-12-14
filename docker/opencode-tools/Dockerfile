@@ -146,7 +146,7 @@ RUN git config --global url."git@github.com:".insteadOf "https://github.com/" \
  && mkdir -p /root/.config/gh \
  && printf 'git_protocol: ssh\n' > /root/.config/gh/config.yml \
  && mkdir -p /root/.ssh \
- && printf '%s\n' 'Host github.com' '  HostName ssh.github.com' '  Port 443' '  User git' '  ServerAliveInterval 30' '  ControlMaster auto' '  ControlPath ~/.ssh/cm-%r@%h:%p' '  ControlPersist 10m' > /root/.ssh/config \
+ && printf '%s\n' 'Host github.com' '  HostName ssh.github.com' '  Port 443' '  User git' '  StrictHostKeyChecking accept-new' '  ServerAliveInterval 30' '  ControlMaster auto' '  ControlPath ~/.ssh/cm-%r@%h:%p' '  ControlPersist 10m' > /root/.ssh/config \
  && chmod 600 /root/.ssh/config
 # opencode-cognee 插件烘入（纯 TS，零 runtime 依赖；每用户数据集 + REST）。
 # OpenCode 只扫描 ~/.config/opencode/{plugin,plugins}/*.{ts,js} 作为文件插件；
