@@ -1,6 +1,6 @@
 # docker-images
 
-自用派生镜像的构建与发布（opencode tools/team 线、browserless、litellm-gateway、erpnext、reloader）。
+自用派生镜像的构建与发布（opencode tools/team/bin 线、browserless、erpnext、omnara）。
 
 ## opencode-tools（glibc 线）
 
@@ -13,10 +13,9 @@ opencode.ai/files/bin/<tag>/opencode-linux-<arch>.tar.gz（官方 v2 二进制�
   → SWR north-9 xieyucheng123（同名，直推）
 ```
 
-为什么不用官方镜像（Alpine/musl）：opencode-mem 的 onnxruntime/turso 原生件缺
-`fcntl64`，musl 上启动即死且静默（2026-10 实证）。glibc 线是记忆系统的前提。
+为什么不用官方镜像（Alpine/musl）：官方镜像是 musl 底座，而官方 v2 二进制及云 CLI/原生依赖按 glibc 构建（2026-10 实证：opencode-mem 的 onnxruntime/turso 缺 `fcntl64`，启动即死且静默）。opencode-mem 插件已退役（现为 opencode-cognee 插件），glibc 底座仍是运行前提。
 
-* 版本：全由 dispatch 必填传入（`opencode_tag`＋`opencode_mem_version`），CI 不读 Dockerfile 默认值；Dockerfile 默认值只给本地构建兜底。
+* 版本：dispatch 必填 `opencode_tag`（可选 `image_tag` 指定变体 tag，如 `2.4.3-corouter-gw`），CI 不读 Dockerfile 默认值；Dockerfile 默认值只给本地构建兜底。
 * 跟随：周一巡检已关，上游更新靠人发现后手点 dispatch 传版。
 * 审计：bake run 日志记 tag/digest（90 天）；仓里不记版本（无 sync-back）。
 * 测试：dgoss 成品自检＋双 runner 预检＋细测全绿才转正式版。
@@ -24,25 +23,25 @@ opencode.ai/files/bin/<tag>/opencode-linux-<arch>.tar.gz（官方 v2 二进制�
 
 ## 手动触发
 
-Actions → bake-tools → Run workflow，必填 `opencode_tag` / `opencode_mem_version`。
+Actions → bake-tools → Run workflow，必填 `opencode_tag`（变体用 `image_tag`）。
 
 ## 布局约定（2026-11-16 起，2026-11-23 规整）
 
 * Dockerfile 进各自目录：`docker/<名>/Dockerfile`（构建上下文仍是仓根，`docker build -f docker/<名>/Dockerfile .`）。
 * `docker/<名>/` 放 hook 与配置（`fine-test.sh`、`goss-bake.yaml`、`preflight-env.conf` 等）。
 * `bake-stack.yml` 的 `dockerfile:` 传分目录路径；push 触发 `paths:` 同步改。
-* **`docker/_shared/`**：多条镜像线共用的文件（`fetch-mail.py`、`md2html.py`、`send-mail.sh`、`opencode-mem.jsonc`、`staticServer.ts`）。Dockerfile 里 `COPY docker/_shared/x`；各线专属文件仍留 `docker/<名>/`。
-* **`k8s/<app>/`** 是生产清单（Flux `path: ./k8s/<app>` 对账）；**`k8s/_preflight/<app>/`** 是预检 overlay（`_` 前缀 = 不被 Flux 部署，仅供 bake 的 k3d 预检）。
+* **`docker/_shared/`**：多条镜像线共用的文件（`fetch-mail.py`、`md2html.py`、`send-mail.sh`、`staticServer.ts`）。Dockerfile 里 `COPY docker/_shared/x`；各线专属文件仍留 `docker/<名>/`。
+* **`k8s/<app>/`** 是烘焙预检夹具，不是线上真源（线上清单在 `link-seek/k8s-platform` 或独立应用仓，见 `k8s/README.md`）；预检 overlay 路径由 `bake-stack.yml` 的 `k8s_preflight_manifest_path` 指定（`_` 前缀目录不被 Flux 部署）。
 * 入口文件统一命名 `ingressroute-tls.yaml`（证书用 `le-prod`；旧名 `ingressroute-staging-tls.yaml` 已废弃）。
 * `.opencode/opencode.json` 是本仓 reviewer bot 的 agent 配置，不是任何镜像的运行时配置。
-* **workflow 文件名是跨仓契约，不要改**；名字与镜像目录不一致的对照：`bake-gateway`→`docker/litellm-gateway`、`bake-team`→`docker/opencode-team`、`bake-tools`→`docker/opencode-tools`。
+* **workflow 文件名是跨仓契约，不要改**；名字与镜像目录不一致的对照：`bake-team`→`docker/opencode-team`、`bake-tools`→`docker/opencode-tools`；其余 workflow 与目录同名。
 
 ## opencode-team（部门共用精简线）
 
 第二条流水线：`docker/opencode-team/Dockerfile` + `bake-team.yml` + `charts/opencode/values-team.yaml`。
 
 ```text
-opencode 官方 v2 二进制（glibc）→ ubuntu:24.04 → gh + agent-browser + mem插件 + 邮件三件套 + obsutil + CloudRobo
+opencode 官方 v2 二进制（glibc）→ ubuntu:24.04 → gh + agent-browser + opencode-cognee 插件 + 邮件三件套 + obsutil + CloudRobo
   → ghcr.io/link-seek/opencode-team:<tag> + :latest
   → SWR north-9 link-seek（同名，直推）
 ```
@@ -69,12 +68,12 @@ ghcr.io/browserless/chromium:<tag> + fonts-noto-cjk/emoji → ghcr.io/link-seek/
 1. dispatch `bake-browserless-cjk`（`browserless_tag=2.63.1`）→ 转正出 `:2.63.1`/`:latest`。
 2. dispatch `bake-team`（`opencode_tag=2.3.0`）→ 预检拉 browserless `:latest`，细测连通后转正。
 3. `charts/opencode/values-team.yaml` 改 image.digest 发 PR（manifest 跟镜像走，同一仓同一 PR）。
-4. infra 仓加 `clusters/k3s/apps-opencode-team.yaml`（Flux 收编）+ pipeline mint `opencode-team-env` Secret → 对账上线试用。
+4. 清单/部署：`k8s-platform` 的 chart HelmRelease（或应用仓 `deploy/`）对账上线；`opencode-team-env` Secret 由 pipeline 播种。
 
 ## 分工：商家 vs 配送（2026-11-23 更新：应用配送已收归本仓 + Flux）
 
-- **商家（本仓 `bake-*` + `k8s/`）对产品负责**：业务逻辑（guard、passthrough、auth、重试、默认配置、插件 bake）全部进镜像，digest 即行为版本号；应用 k8s 清单也同在本仓 `k8s/<app>`。
-- **配送 = Flux 拉本仓制品**：集群 Flux（`clusters/k3s/git-docker-images.yaml`）从 SWR 拉本仓 `flux-artifact.yml` 打出的 OCI 制品，按 `k8s/<app>` 对账上线；**infra 仓不再做应用配送（旧 `deliver-*` 已退役）**，只留底座。
+- **商家（本仓 `bake-*`）对镜像负责**：业务逻辑（guard、passthrough、auth、重试、默认配置、插件 bake）全部进镜像，digest 即行为版本号；应用 k8s 清单真源在 `link-seek/k8s-platform` 或独立应用仓，不在本仓 `k8s/`。
+- **配送 = Flux 拉 OCI 制品**：集群 Flux 从 SWR 拉 `k8s-platform` / 各应用仓的 OCI 并按其路径对账；本仓 `flux-artifact.yml` 仍打整仓制品，仅历史 lifeboat 场景使用。**infra 只留底座**（旧 `deliver-*` 已退役）。
 - **门（`secret-hygiene` / `render-check` 等）只验货**：核密钥卫生与键集合，不碰值。
 - **测试对象是镜像**：CI 拉 digest pin 跑 e2e；**回滚 = 换 digest 发 PR**，git 历史即备份。
 
