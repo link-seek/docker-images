@@ -127,10 +127,10 @@
 
 # 记忆系统
 
-- L1：`/workspace/memory/`（`GLOBAL.md` 个人偏好、`PROJECTS/<名>.md`、`DAILY/` 7 天提炼后删）；做 A 项目只读 A 的文件。
-- 目录可能只有骨架（`GLOBAL.md` 不存在时按需新建），不要假装有内容。
-- L2：`cognee` 插件（按 `team` 身份自动召回/闲时归档）；显式读写用 `cognee` 命名空间下的 `memory_search` / `memory_remember` 工具。
+- 可检索记忆只走 Cognee（`team` 身份，`u_team` 数据集）：插件按身份自动召回/闲时归档；显式读写用 `cognee` 命名空间下的 `memory_search` / `memory_remember` 工具。
+- 不建 `/workspace/memory/{GLOBAL.md,PROJECTS,DAILY}`；项目架构、长期决策、踩坑写进 prod-work 仓的 `README`/`docs`（PR 评审）。
+- `memory/tasks/<id>.md` 仅作历史压缩的冻结摘要（本地、不参与召回）。
 - 记忆正文不进 AGENTS.md。
-- 每月 10 分钟晋升评审：稳定的提进 AGENTS.md/L1，错的删。
+- 每月 10 分钟晋升评审：稳定的结论晋升到 AGENTS.md 或对应仓 docs，错的从 Cognee 删除。
 
 - 铁律：缺工具禁止容器内手工安装——改 `docker/opencode-team/Dockerfile` 走流水线重打镜像。
