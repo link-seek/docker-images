@@ -1,12 +1,12 @@
 # opencode-team 成品自检（dgoss，tools 的子集：无 tailscale/本地 chrome，浏览器走外部 browserless，运行时测）。
 # 用法：GOSS_FILE=goss-bake.yaml GOSS_VARS=<vars> dgoss run ... <image> serve ...
-# TAG 由 bake-team.yml 经 --vars 注入，避免版本号在仓内两处手抄。
+# TAG / VERSION 由 bake-team.yml 经 --vars 注入；版本断言用 VERSION（官方 opencode 版本），不是镜像 tag。
 command:
   opencode-version:
     exec: "opencode --version"
     exit-status: 0
     stdout:
-      - '{{ .Vars.TAG }}'
+      - '{{ .Vars.VERSION }}'
 
   node:
     exec: "node --version"
