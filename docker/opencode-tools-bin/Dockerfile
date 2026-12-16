@@ -7,7 +7,7 @@
 #
 # 约束：这里只能放自包含的东西（Go 静态二进制 / shell 脚本）。
 # 依赖 node 或 python 运行时的工具（wrangler、agent-browser、oci、markitdown、
-# open-design、send-mail、fetch-mail）留在主镜像，不要搬过来。
+# pptx 工具链（LibreOffice/pptxgenjs）、send-mail、fetch-mail）留在主镜像，不要搬过来。
 #
 # 版本 pin：全部 ARG，bump 只改这里；主镜像不用重建。
 # CI 传参优先，默认值只给本地构建兜底。

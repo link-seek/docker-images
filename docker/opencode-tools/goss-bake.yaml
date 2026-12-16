@@ -92,9 +92,35 @@ command:
     exec: "printf '# T\\n\\n| a | b |\\n|---|---|\\n| 1 | 2 |\\n\\n> q\\n' > /tmp/goss-md-test.md && python3 /usr/local/lib/send-mail/md2html.py /tmp/goss-md-test.md /tmp/goss-md-test.html && grep -c 'style=\"' /tmp/goss-md-test.html"
     exit-status: 0
 
-  design-skill:
-    exec: "test -f /root/.agents/skills/feima-design/SKILL.md && grep -c prepare_feima_design_brief /root/.agents/skills/feima-design/SKILL.md"
+  pptx-skill:
+    # Anthropic 官方 skills 的 pptx：SKILL.md 在，且 frontmatter 名字正确
+    exec: "test -f /root/.agents/skills/pptx/SKILL.md && grep -q '^name: pptx' /root/.agents/skills/pptx/SKILL.md && test -f /root/.agents/skills/pptx/scripts/slide_text.py"
     exit-status: 0
+
+  pptx-python-deps:
+    exec: "python3 -c \"import pptx, PIL, lxml, defusedxml; print('pptx-py-ok', pptx.__version__)\""
+    exit-status: 0
+    stdout:
+      - 'pptx-py-ok 1.0.2'
+
+  pptx-node-deps:
+    # NODE_PATH 指向全局 node_modules：任意 cwd 都要能 require
+    exec: "cd /tmp && node -e \"require('pptxgenjs'); require('sharp'); require('react-icons'); console.log('pptx-node-ok')\""
+    exit-status: 0
+    stdout:
+      - 'pptx-node-ok'
+
+  pptx-soffice:
+    exec: "soffice --version"
+    exit-status: 0
+    stdout:
+      - 'LibreOffice'
+
+  pptx-pdftoppm:
+    exec: "pdftoppm -v 2>&1 | head -1"
+    exit-status: 0
+    stdout:
+      - 'pdftoppm version'
 
   design-browser-removed:
     # 本地 chrome 已删（CDP sidecar 代替）：wrapper 必须不存在，防止旧层残留
@@ -107,26 +133,14 @@ command:
     exec: "grep -q 'id: \"cognee\"' /.opencode/plugins/cognee/index.ts"
     exit-status: 0
 
-  design-mcp-wired:
-    exec: "opencode debug config"
-    exit-status: 0
-    timeout: 180000
-    stdout:
-      - 'feima-design'
-      - 'open-design-mcp'
-
-  design-mcp-binary:
-    exec: "command -v open-design-mcp"
-    exit-status: 0
-    stdout:
-      - 'open-design-mcp'
-
-  design-mcp-startup:
-    exec: "timeout 25 open-design-mcp --help"
+  powerpoint-smoke:
+    # 端到端：用 pptxgenjs 生成 1 页 deck，再用 python-pptx 读回页数（写作链路不靠网络）
+    exec: "cd /tmp && printf 'const P=require(\"pptxgenjs\");const p=new P();p.layout=\"LAYOUT_WIDE\";const s=p.addSlide();s.addText(\"ok\",{x:1,y:1,w:4,h:1});p.writeFile({fileName:\"/tmp/goss-smoke.pptx\"}).then(()=>console.log(\"gen-ok\"));' > /tmp/goss-smoke.js && node /tmp/goss-smoke.js && python3 -c \"from pptx import Presentation; d=Presentation('/tmp/goss-smoke.pptx'); print('slides', len(d.slides))\" && rm -f /tmp/goss-smoke.js /tmp/goss-smoke.pptx"
     exit-status: 0
     timeout: 60000
-    stderr:
-      - '[feima-design]'
+    stdout:
+      - 'gen-ok'
+      - 'slides 1'
 
   msmtp:
     exec: "msmtp --version"
@@ -166,10 +180,12 @@ file:
   /root/.config/opencode/opencode.json:
     exists: true
     contents:
-      - 'open-design-mcp'
+      - 'opencode-go'
 
-  /root/.agents/skills/feima-design/SKILL.md:
+  /root/.agents/skills/pptx/SKILL.md:
     exists: true
+    contents:
+      - 'name: pptx'
 
 
   /.opencode/plugins/cognee/index.ts:
