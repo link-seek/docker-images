@@ -134,13 +134,14 @@ command:
     exit-status: 0
 
   powerpoint-smoke:
-    # 端到端：用 pptxgenjs 生成 1 页 deck，再用 python-pptx 读回页数（写作链路不靠网络）
-    exec: "cd /tmp && printf 'const P=require(\"pptxgenjs\");const p=new P();p.layout=\"LAYOUT_WIDE\";const s=p.addSlide();s.addText(\"ok\",{x:1,y:1,w:4,h:1});p.writeFile({fileName:\"/tmp/goss-smoke.pptx\"}).then(()=>console.log(\"gen-ok\"));' > /tmp/goss-smoke.js && node /tmp/goss-smoke.js && python3 -c \"from pptx import Presentation; d=Presentation('/tmp/goss-smoke.pptx'); print('slides', len(d.slides))\" && rm -f /tmp/goss-smoke.js /tmp/goss-smoke.pptx"
+    # 端到端：pptxgenjs 生成 1 页 deck → python-pptx 读回 → validate.py 全量校验（写作链路不靠网络）
+    exec: "cd /tmp && printf 'const P=require(\"pptxgenjs\");const p=new P();p.layout=\"LAYOUT_WIDE\";const s=p.addSlide();s.addText(\"ok\",{x:1,y:1,w:4,h:1});p.writeFile({fileName:\"/tmp/goss-smoke.pptx\"}).then(()=>console.log(\"gen-ok\"));' > /tmp/goss-smoke.js && node /tmp/goss-smoke.js && python3 -c \"from pptx import Presentation; d=Presentation('/tmp/goss-smoke.pptx'); print('slides', len(d.slides))\" && python3 /root/.agents/skills/pptx/scripts/office/validate.py /tmp/goss-smoke.pptx && rm -f /tmp/goss-smoke.js /tmp/goss-smoke.pptx"
     exit-status: 0
-    timeout: 60000
+    timeout: 120000
     stdout:
       - 'gen-ok'
       - 'slides 1'
+      - 'All validations PASSED!'
 
   msmtp:
     exec: "msmtp --version"
