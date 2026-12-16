@@ -178,3 +178,13 @@ GHSA-jp3c-6v3g-mpxv exp:2027-02-28
 # （aliyun 1.17.8、flux 1.20.1；修在 1.20.2）。第三方 Go 二进制，无监听面、无升级路径（跟官方版本）；
 # glibc CVE-2026-136270 已在 Dockerfile 里 --only-upgrade 修复，不认领。等上游修版即清本条，exp 到期重审。
 CVE-2026-116591 exp:2027-03-31
+
+# 2026-12-16 trivy-db 新增：Go stdlib + golang.org/x/net 一批 HIGH，扫到 tools 全部 7 个 Go 二进制
+# （aliyun/flux/gh/hcloud/kubectl/tailscale/talosctl）。修在 Go 1.26.12+ / x/net 0.64.0，
+# 但这些是上游预编译二进制、本仓无重编译路径，只能等对应 CLI 用新版 Go 重发后 bump ARG；
+# 无监听面、容器内交互式调用，按既有口径认领（CRITICAL 仍不认领）。exp 到期重审。
+CVE-2026-97044 exp:2027-03-31
+CVE-2026-97047 exp:2027-03-31
+CVE-2026-97048 exp:2027-03-31
+CVE-2026-97049 exp:2027-03-31
+CVE-2026-97053 exp:2027-03-31
