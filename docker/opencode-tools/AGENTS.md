@@ -80,7 +80,7 @@ SSH 直连（`tssh` 已烘入镜像，key-only，免 pty 喂密码）：
 设计/Office 能力（Anthropic 官方 `pptx` skill，已烘入镜像；原 `feima-design` MCP 已移除）：
 
 - 任何 `.pptx`/`.potx` 的读、写、改都按 `/root/.agents/skills/pptx/SKILL.md` 走（脚本路径相对该目录）。
-- 生成新 deck：写 `pptxgenjs` 脚本，直接 `require('pptxgenjs')`（全局已装，`NODE_PATH=/usr/local/lib/node_modules`）；`pres.writeFile()` 后按 SKILL.md 调 `scripts/apply_theme.js` 落主题，最后 `python3 scripts/office/validate.py deck.pptx` 过校验再交付。
+- 生成新 deck：写 `pptxgenjs` 脚本，直接 `require('pptxgenjs')`（全局已装，`NODE_PATH=/usr/lib/node_modules`）；`pres.writeFile()` 后按 SKILL.md 调 `scripts/apply_theme.js` 落主题，最后 `python3 scripts/office/validate.py deck.pptx` 过校验再交付。
 - 读内容：`python3 scripts/slide_text.py deck.pptx`；缩略图/视觉自检：`python3 scripts/thumbnail.py deck.pptx`；PDF：`python3 scripts/office/soffice.py --headless --convert-to pdf deck.pptx`，配 `pdftoppm` 转图。
 - 字体只有 wqy-zenhei（中文）+ DejaVu（拉丁）：deck 里写别的字体时，PowerPoint 端会替换，LibreOffice 的 QA 截图可能和真机字宽不一致——别用 QA 断言字宽/换行。
 - 版本 pin 在镜像仓 `docker/opencode-tools/Dockerfile` 的 `ANTHROPIC_SKILLS_REF`；bump=改那一行发 PR，不在容器内改 skill。

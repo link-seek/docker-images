@@ -120,13 +120,15 @@ RUN pip3 install --no-cache-dir --break-system-packages $PPTX_PY_DEPS \
 
 # Node 侧：pptxgenjs 是生成 deck 的主力；sharp/react-icons/react 供 SKILL.md 的图标工作流（要求可直接 require）。
 # NODE_PATH 指向全局 node_modules，agent 在任意 cwd 写脚本都能 require('pptxgenjs')；
+# NodeSource 装的 node 前缀是 /usr（npm root -g = /usr/lib/node_modules），构建期断言防底座漂移。
 # 版本 pin：三个 ARG（bump=改这里发 PR）。
-ENV NODE_PATH=/usr/local/lib/node_modules
+ENV NODE_PATH=/usr/lib/node_modules
 ARG PPTXGENJS_VERSION=4.0.1
 ARG SHARP_VERSION=0.35.6
 ARG REACT_ICONS_VERSION=5.7.0
 ARG REACT_VERSION=19.3.1
-RUN npm install -g "pptxgenjs@${PPTXGENJS_VERSION}" "sharp@${SHARP_VERSION}" \
+RUN [ "$(npm root -g)" = "$NODE_PATH" ] || { echo "FAIL: npm root -g=$(npm root -g) 与 NODE_PATH=$NODE_PATH 不一致"; exit 1; } \
+ && npm install -g "pptxgenjs@${PPTXGENJS_VERSION}" "sharp@${SHARP_VERSION}" \
       "react-icons@${REACT_ICONS_VERSION}" "react@${REACT_VERSION}" "react-dom@${REACT_VERSION}" \
  && node -e "require('pptxgenjs'); require('sharp'); require('react-icons'); console.log('pptx-node-ok')" \
  && npm cache clean --force && rm -rf /root/.npm /tmp/*
