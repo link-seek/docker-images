@@ -86,3 +86,6 @@ ingress:
 rbac:
   create: true
   pvc: true
+serviceAccount:
+  create: true
+  name: opencode-team-agent
