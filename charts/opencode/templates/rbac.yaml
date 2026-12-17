@@ -25,7 +25,7 @@ metadata:
 {{ toYaml $std | indent 4 }}
 subjects:
   - kind: ServiceAccount
-    name: default
+    name: {{ include "opencode.serviceAccountName" . }}
     namespace: {{ .Values.namespace }}
 roleRef:
   apiGroup: rbac.authorization.k8s.io

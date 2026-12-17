@@ -105,5 +105,9 @@ ingress:
   hosts:
     - opencode.xieyucheng.top
   annotations: {}
+# 集群只读 RBAC 与 SA 由 k8s-platform 统一管理（不从此 chart 渲染）。
 rbac:
-  create: true
+  create: false
+serviceAccount:
+  create: false
+  name: opencode-xieyucheng-agent

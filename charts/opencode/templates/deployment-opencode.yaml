@@ -26,6 +26,13 @@ spec:
     spec:
       imagePullSecrets:
         - name: swr-pull
+{{- $sa := .Values.serviceAccount | default dict }}
+{{- if $sa.name }}
+      serviceAccountName: {{ include "opencode.serviceAccountName" . }}
+{{- end }}
+{{- if not $sa.automountServiceAccountToken }}
+      automountServiceAccountToken: false
+{{- end }}
       initContainers:
 {{- if .Values.tools.enabled }}
         - name: tools

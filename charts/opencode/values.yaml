@@ -83,7 +83,9 @@ rbac:
   create: true
   # pvc 为 true 时自验 Role 含 persistentvolumeclaims（仅 team）。
   pvc: false
-# serviceAccount 预留（默认不建）。
+# serviceAccount 默认不建（实例可显式 create + name 使用专用 SA）。
 serviceAccount:
   create: false
   name: ""
+  # automountServiceAccountToken=false 时 Pod 不挂 SA token（不需要访问 API 时用）。
+  automountServiceAccountToken: true

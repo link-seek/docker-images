@@ -90,3 +90,5 @@ ingress:
     route-comment: staging DNS-01 via IngressRoute (Ingress provider can't store LE certs)
 rbac:
   create: false
+serviceAccount:
+  automountServiceAccountToken: false
