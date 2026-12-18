@@ -5,23 +5,9 @@
   // 长期记忆：opencode-cognee（Cognee REST + 每用户数据集 + EBAC 隔离）。
   // 以文件插件形式烘入 /.opencode/plugins/cognee/index.ts，由 OpenCode 目录扫描加载；
   // 不在 plugins 数组里写包 spec（包插件需要 opencode 自己的 npm 缓存，镜像里不建该缓存）。
-  // 设计 MCP（feimacode/open-design-agent-kit-mcp，烘焙进镜像走本地二进制直调；
-  // 2.1.4 实测：timeout 必须是完整对象（含 catalog），缺键整段 mcp 被静默丢弃；
-  // 数字也行（会展开成三键同值），但对象保留 startup<execution 的分级意图）。
-  // 版本见 Dockerfile 的 odk-builder ARG ODK_REF（钉上游 tag v0.5.0）；本地二进制无下载等待（startup 照给，防冷机慢），生成类工具跑得久（execution 给足）；密钥不进镜像（模型走网关，MCP server 本身不调模型）。
-  "mcp": {
-    "servers": {
-      "feima-design": {
-        "type": "local",
-        "command": ["open-design-mcp"],
-        "timeout": {
-          "startup": 120000,
-          "catalog": 180000,
-          "execution": 600000
-        }
-      }
-    }
-  },
+  // 设计/Office 能力走 Anthropic 官方 skills 的 pptx（纯 skill，无 MCP）：
+  // 文件在 /root/.agents/skills/pptx/，依赖（pptxgenjs / python-pptx / LibreOffice / pdftoppm）
+  // 全烘进镜像，版本 pin 见 Dockerfile 的 ANTHROPIC_SKILLS_REF。原 feima-design MCP 已移除。
   "provider": {
     "opencode-go": {
       "options": {
