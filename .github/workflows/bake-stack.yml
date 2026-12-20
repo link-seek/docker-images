@@ -905,6 +905,20 @@ jobs:
                 echo "SECRET OCI KEY: injected"
               fi
             fi
+            # chart values 可以声明外部托管的 ServiceAccount（name 有、create:false；生产由 k8s-platform 建）：
+            # 预检簇里没有它，Deployment 会因 SA 不存在被 API 拒；预检带头建同名 SA（ephemeral 簇，用完即焚）。
+            PF_SA="$(python3 - <<'PYEOF'
+          import yaml
+          docs = [d for d in yaml.safe_load_all(open("/tmp/preflight-apply.yaml")) if d]
+          for d in docs:
+              if d.get("kind") == "Deployment" and d.get("metadata", {}).get("name") == "opencode":
+                  print(d["spec"]["template"]["spec"].get("serviceAccountName", ""))
+          PYEOF
+            )"
+            if [ -n "$PF_SA" ]; then
+              echo "preflight sa: $PF_SA（外部托管，预检带头建）"
+              kubectl -n "$NS" create serviceaccount "$PF_SA" --dry-run=client -o yaml | kubectl apply -f -
+            fi
             kubectl apply -f /tmp/preflight-apply.yaml
             kubectl -n "$NS" wait --for=condition=available deployment/"$DEPLOY" --timeout=300s || { echo "FAIL: chart 预检 deploy 未 Ready"; exit 1; }
             echo "HELM-PREFLIGHT-GREEN $APP-preflight == ${DIGEST} (helm template)"
