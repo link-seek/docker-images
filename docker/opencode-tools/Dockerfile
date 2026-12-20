@@ -11,27 +11,6 @@
 # 审计靠 bake run 日志（tag/digest），不在仓里记版本。
 ARG OPENCODE_TAG=2.4.3
 
-# --- Feima Design（原 Open Design）MCP server 从上游 tag 构建（v0.5.0；skill 已改名 feima-design）---
-# 产物 out/index.js 由 esbuild 打成自包含 CJS（core + puppeteer-core 全 bundle），
-# 仅 content/sdk 两个外部依赖随 npm install 拉；构建独立放在 builder 阶段，不污染最终镜像层。
-# 版本 pin：ODK_REF（单源头）；bump=改这行发 PR。
-# digest-exempt: builder-stage（编译期，不发布）
-FROM node:22-bookworm-slim@sha256:bb1bfa8eeb0ecbb463fc52f1b689d147b73f53cc57ab6cf0d22eb27504e27070 AS odk-builder
-ARG ODK_REF=d3ed3c922f6dfd2441b208fdcc04e8712094f981
-RUN apt-get update && apt-get install -y --no-install-recommends git ca-certificates \
- && rm -rf /var/lib/apt/lists/*
-# 远程浏览器渲染修复（源码覆盖）：上游 startStaticServer 只绑 127.0.0.1，独立 Pod 的 browserless
-# 访问不到本 Pod loopback → check/export 渲染白页。用本仓覆盖文件：存在 OPEN_DESIGN_BROWSER_URL 时
-# 绑 0.0.0.0 且 baseUrl 用可达地址（Pod IP），本地浏览器模式仍 127.0.0.1。
-COPY docker/_shared/staticServer.ts /tmp/staticServer.override.ts
-RUN git clone https://github.com/feimacode/open-design-agent-kit /src \
- && cd /src && git checkout "${ODK_REF}" \
- && cp /tmp/staticServer.override.ts /src/packages/core/src/export/staticServer.ts \
- && npm ci --no-audit --no-fund \
- && npm run compile -w packages/mcp-server \
- && mkdir -p /out && npm pack -w packages/mcp-server --pack-destination /out \
- && cp -a /src/.agents/skills/feima-design /out/feima-design-skill
-
 # 底座 digest pin（2026-10-18，ubuntu 24.04 当日最新 manifest list，不断 arm 兼容）。
 # 行为=digest：重打即刷新底座；bump=改这行发 PR。
 FROM ubuntu:24.04@sha256:168a88cc61bdd95c8f871e3903d4e0a525e340c2b28a70dadd6d1503ecc7c391
@@ -40,8 +19,9 @@ USER root
 SHELL ["/bin/bash", "-c"]
 
 # 安全基线（Trivy 门）：底座 digest 自带 apt 旧版，noble-updates 已有高危修复（CVE-2026-109518）；
-# 定向 --only-upgrade apt/libapt + glibc（CVE-2026-136270 修在 2.39-0ubuntu8.13），不全量 upgrade（减少漂移面）。
-RUN apt-get update && apt-get install -y --no-install-recommends --only-upgrade apt libapt-pkg6.0t64 libc6 libc-bin \
+# 定向 --only-upgrade apt/libapt + glibc（CVE-2026-136270 修在 2.39-0ubuntu8.13）+ shadow-utils
+# （CVE-2026-150246，login/passwd 修在 1:4.13+dfsg1-4ubuntu3.4），不全量 upgrade（减少漂移面）。
+RUN apt-get update && apt-get install -y --no-install-recommends --only-upgrade apt libapt-pkg6.0t64 libc6 libc-bin passwd login \
  && rm -rf /var/lib/apt/lists/* \
  && apt --version
 
@@ -110,23 +90,49 @@ RUN npm install -g "agent-browser@${AGENT_BROWSER_VERSION}" lmnr-cli@0.5.10 \
  && agent-browser --version \
  && npm cache clean --force && rm -rf /root/.npm
 
-# 设计能力（feimacode/open-design-agent-kit，已改名 Feima Design）：
-# - skill：从 odk-builder（ODK_REF 固定 v0.5.0）直接 COPY，构建期不再 npx 联网拉浮动 main。
-# - MCP server：从 ODK_REF 构建安装。
-# - 版本 pin：ODK_REF（单源头）；bump=改那一行发 PR。
-COPY --from=odk-builder /out/feima-design-skill /root/.agents/skills/feima-design
-COPY --from=odk-builder /out/feimacode-open-design-agent-kit-mcp-*.tgz /tmp/odk-mcp.tgz
-RUN npm install -g /tmp/odk-mcp.tgz \
- && command -v open-design-mcp \
- && timeout 25 open-design-mcp --help \
- && rm -f /tmp/odk-mcp.tgz \
- && npm cache clean --force && rm -rf /root/.npm /tmp/*
+# 设计/Office 能力（Anthropic 官方 skills 的 pptx：SKILL.md + scripts，钉上游 commit）：
+# - 取代原 feima-design（feimacode/open-design-agent-kit，MCP + skill）——后者不是 OpenDesign 官方产物；
+# - 纯 skill 形态（无 MCP、无 daemon），读/写/改 .pptx/.potx，导出真可编辑文本框；
+# - 版本 pin：ANTHROPIC_SKILLS_REF（单源头）；bump=改这行发 PR。
+ARG ANTHROPIC_SKILLS_REF=c82f95bc9d46711013adb11f692bcd915f559ce0
+RUN curl -fsSL --retry 3 -o /tmp/skills.tgz \
+      "https://codeload.github.com/anthropics/skills/tar.gz/${ANTHROPIC_SKILLS_REF}" \
+ && tar -xzf /tmp/skills.tgz -C /tmp \
+ && mkdir -p /root/.agents/skills \
+ && cp -a "/tmp/skills-${ANTHROPIC_SKILLS_REF}/skills/pptx" /root/.agents/skills/pptx \
+ && test -f /root/.agents/skills/pptx/SKILL.md \
+ && grep -q '^name: pptx' /root/.agents/skills/pptx/SKILL.md \
+ && rm -rf /tmp/skills.tgz "/tmp/skills-${ANTHROPIC_SKILLS_REF}"
 
-# kit 的 check/export 走远程浏览器（CDP；上游 #114 已合；feimacode/open-design-agent-kit）。
-# 接线：OPEN_DESIGN_BROWSER_URL（DevTools HTTP endpoint，如 http://browserless.<ns>.svc:3000，
-# 部署侧由 puppeteer.connect({browserURL}) 读取 /json/version 后连其 webSocketDebuggerUrl）。
-# 本地 chrome 已删（-450M）；无远程浏览器可用的环境不再支持设计 e2e。
-# 部署侧必须保证 browserless 可达且其 EXTERNAL 指向可路由地址（否则 /json/version 返回 ws://0.0.0.0 连不上）。
+# pptx skill 的运行时依赖（SKILL.md 末尾 Environment 表）：
+# - libreoffice-impress：soffice（缩略图/视觉 QA/老 .ppt 转换），--no-install-recommends 只取 impress 线（不带 java）；
+# - poppler-utils：pdftoppm（PDF → PNG 评审）；
+# - fonts-wqy-zenhei + fonts-dejavu-core：中文/拉丁渲染，避免 QA 截图掉字变豆腐块。
+# 本层约 400MB，低于 1000MB 单层体积门（bake-stack LAYER_SIZE_LIMIT_MB）。
+RUN apt-get update && apt-get install -y --no-install-recommends \
+      libreoffice-impress poppler-utils fonts-wqy-zenhei fonts-dejavu-core \
+ && rm -rf /var/lib/apt/lists/* \
+ && soffice --version && pdftoppm -v
+
+# Python 侧（slide_text/thumbnail/clean/validate 都是 python）：python-pptx + Pillow + lxml + defusedxml
+ARG PPTX_PY_DEPS="python-pptx==1.0.2 Pillow==13.0.0 lxml==6.2.1 defusedxml==0.7.1"
+RUN pip3 install --no-cache-dir --break-system-packages $PPTX_PY_DEPS \
+ && python3 -c "import pptx, PIL, lxml, defusedxml; print('pptx-py-ok', pptx.__version__)"
+
+# Node 侧：pptxgenjs 是生成 deck 的主力；sharp/react-icons/react 供 SKILL.md 的图标工作流（要求可直接 require）。
+# NODE_PATH 指向全局 node_modules，agent 在任意 cwd 写脚本都能 require('pptxgenjs')；
+# NodeSource 装的 node 前缀是 /usr（npm root -g = /usr/lib/node_modules），构建期断言防底座漂移。
+# 版本 pin：三个 ARG（bump=改这里发 PR）。
+ENV NODE_PATH=/usr/lib/node_modules
+ARG PPTXGENJS_VERSION=4.0.1
+ARG SHARP_VERSION=0.35.6
+ARG REACT_ICONS_VERSION=5.7.0
+ARG REACT_VERSION=19.3.1
+RUN [ "$(npm root -g)" = "$NODE_PATH" ] || { echo "FAIL: npm root -g=$(npm root -g) 与 NODE_PATH=$NODE_PATH 不一致"; exit 1; } \
+ && npm install -g "pptxgenjs@${PPTXGENJS_VERSION}" "sharp@${SHARP_VERSION}" \
+      "react-icons@${REACT_ICONS_VERSION}" "react@${REACT_VERSION}" "react-dom@${REACT_VERSION}" \
+ && node -e "require('pptxgenjs'); require('sharp'); require('react-icons'); console.log('pptx-node-ok')" \
+ && npm cache clean --force && rm -rf /root/.npm /tmp/*
 
 # 非涉密默认配置烘入镜像（各机器行为一致；密钥仍走 env/挂载，不进镜像）：
 # - opencode.jsonc：模型走 LiteLLM 网关 + plugins pin 死 opencode-cognee

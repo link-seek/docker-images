@@ -77,11 +77,13 @@ SSH 直连（`tssh` 已烘入镜像，key-only，免 pty 喂密码）：
 - 按需查看（只读 EXAMINE，不改已读、不删信）：`fetch-mail list --limit 10` / `fetch-mail unread --limit 10` / `fetch-mail show <uid>`。
 - AI 被问到才看，不轮询、不常驻；缺配置时按报错补 `.env` 后重启容器生效。
 
-设计能力（`feima-design` skill + MCP，已烘入镜像；文件全落 `/workspace`，无 daemon/网页/写回）：
+设计/Office 能力（Anthropic 官方 `pptx` skill，已烘入镜像；原 `feima-design` MCP 已移除）：
 
-- 设计需求先走 MCP `feima-design` 工具（`list_feima_design_skills` → `prepare_feima_design_brief`，绑 `DESIGN.md` 再写 HTML），模型走网关，产物即文件。
-- 邮件正文只认 `send-mail -m <.md>`，设计 kit 的 HTML 不许直接 `-f` 发（收件端兼容两条链，见 Dockerfile 注释）。
-- 要机器验（横滚/对比度/焦点）跑 `check_feima_design_artifact`（走 `$OPEN_DESIGN_BROWSER_URL` 指向的 browserless，镜像内无本地 headless 浏览器）；`export email` 未启用前，营销邮件仍人眼终验。
+- 任何 `.pptx`/`.potx` 的读、写、改都按 `/root/.agents/skills/pptx/SKILL.md` 走（脚本路径相对该目录）。
+- 生成新 deck：写 `pptxgenjs` 脚本，直接 `require('pptxgenjs')`（全局已装，`NODE_PATH=/usr/lib/node_modules`）；`pres.writeFile()` 后按 SKILL.md 调 `scripts/apply_theme.js` 落主题，最后 `python3 scripts/office/validate.py deck.pptx` 过校验再交付。
+- 读内容：`python3 scripts/slide_text.py deck.pptx`；缩略图/视觉自检：`python3 scripts/thumbnail.py deck.pptx`；PDF：`python3 scripts/office/soffice.py --headless --convert-to pdf deck.pptx`，配 `pdftoppm` 转图。
+- 字体只有 wqy-zenhei（中文）+ DejaVu（拉丁）：deck 里写别的字体时，PowerPoint 端会替换，LibreOffice 的 QA 截图可能和真机字宽不一致——别用 QA 断言字宽/换行。
+- 版本 pin 在镜像仓 `docker/opencode-tools/Dockerfile` 的 `ANTHROPIC_SKILLS_REF`；bump=改那一行发 PR，不在容器内改 skill。
 
 工作区说明：
 
