@@ -50,6 +50,7 @@ jobs:
             }
           }
           JSON
+          sed -i "s|__COROUTER_BASE_URL__|$COROUTER_BASE_URL|g" "$HOME/.config/opencode/opencode.json"
 
       - name: Run OpenCode review
         uses: link-seek/opencode-github-bot@v0.7.8 # probe: 非 200 即切 fallback（410 不再当 ok）
