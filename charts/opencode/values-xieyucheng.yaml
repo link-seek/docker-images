@@ -43,8 +43,6 @@ env:
     value: 122306789@qq.com
   - name: BROWSER_CDP_URL
     value: ws://browserless.opencode-team.svc.cluster.local:3000/chromium
-  - name: OPEN_DESIGN_BROWSER_URL
-    value: http://browserless.opencode-team.svc.cluster.local:3000
   - name: LITELLM_API_KEY
     secretKey: LITELLM_API_KEY
   - name: GH_TOKEN
