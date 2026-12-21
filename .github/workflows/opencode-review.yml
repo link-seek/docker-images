@@ -19,21 +19,43 @@ jobs:
     if: ${{ github.event.pull_request.head.repo.full_name == github.repository }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    env:
+      COROUTER_API_KEY: ${{ secrets.COROUTER_API_KEY }}
     steps:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 1
 
+      # bot 的 OPENCODE_CONFIG_CONTENT 会覆盖项目级 .opencode/opencode.json，
+      # 但不会覆盖全局配置：自定义 provider 只能放全局，否则 CLI 解析不到 corouter。
+      - name: Configure OpenDesign (corouter) provider
+        run: |
+          mkdir -p "$HOME/.config/opencode"
+          cat > "$HOME/.config/opencode/opencode.json" <<'JSON'
+          {
+            "$schema": "https://opencode.ai/config.json",
+            "providers": {
+              "corouter": {
+                "name": "OpenDesign",
+                "env": ["COROUTER_API_KEY"],
+                "package": "@opencode/ai/providers/openai-compatible",
+                "settings": { "baseURL": "https://amr-link.open-design.ai/v1" },
+                "models": {
+                  "deepseek-v4.1-flash-eco": { "name": "DeepSeek V4.1 Flash Eco", "limit": { "context": 1048000, "output": 393216 } },
+                  "deepseek-v4.1-flash": { "name": "DeepSeek V4.1 Flash", "limit": { "context": 1048000, "output": 393216 } }
+                }
+              }
+            }
+          }
+          JSON
+
       - name: Run OpenCode review
         uses: link-seek/opencode-github-bot@v0.7.8 # probe: 非 200 即切 fallback（410 不再当 ok）
-        env:
-          OPENCODE_API_KEY: ${{ secrets.OPENCODE_API_KEY }}
-          OPENCODE_API_KEY_BULK: ${{ secrets.OPENCODE_API_KEY_BULK }}
-          KEY_FAST: ${{ secrets.KEY_FAST }}
-          KEY_BULK: ${{ secrets.KEY_BULK }}
         with:
-          model: ${{ vars.OPENCODE_MODEL }} # 引擎ID集中在org变量，一改全仓生效
-          llm-api-key: ${{ secrets.OPENCODE_API_KEY }}
+          # 走 OpenDesign 公网上游（amr-link.open-design.ai），不经 litellm/内网网关。
+          # 括号外单引号避免 YAML 把 JSON 解析成 flow mapping。
+          model: '{"cli":"corouter/deepseek-v4.1-flash-eco","apiBase":"https://amr-link.open-design.ai/v1","fallback_cli":"corouter/deepseek-v4.1-flash","fallback_apiBase":"https://amr-link.open-design.ai/v1"}'
+          llm-api-key: ${{ secrets.COROUTER_API_KEY }}
           github-token: ${{ secrets.AGENT_GITHUB_TOKEN }}
           mode: review
           pr-number: ${{ github.event.pull_request.number }}
