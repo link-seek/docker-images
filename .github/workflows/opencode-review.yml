@@ -21,6 +21,7 @@ jobs:
     timeout-minutes: 20
     env:
       COROUTER_API_KEY: ${{ secrets.COROUTER_API_KEY }}
+      COROUTER_BASE_URL: ${{ vars.OPENCODE_BASE_URL }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -30,6 +31,7 @@ jobs:
       # 但不会覆盖全局配置：自定义 provider 只能放全局，否则 CLI 解析不到 corouter。
       - name: Configure OpenDesign (corouter) provider
         run: |
+          [ -n "$COROUTER_BASE_URL" ] || { echo "::error::repo vars.OPENCODE_BASE_URL 未配"; exit 1; }
           mkdir -p "$HOME/.config/opencode"
           cat > "$HOME/.config/opencode/opencode.json" <<'JSON'
           {
@@ -39,7 +41,7 @@ jobs:
                 "name": "OpenDesign",
                 "env": ["COROUTER_API_KEY"],
                 "package": "@opencode/ai/providers/openai-compatible",
-                "settings": { "baseURL": "https://amr-link.open-design.ai/v1" },
+                "settings": { "baseURL": "__COROUTER_BASE_URL__" },
                 "models": {
                   "deepseek-v4.1-flash-eco": { "name": "DeepSeek V4.1 Flash Eco", "limit": { "context": 1048000, "output": 393216 } },
                   "deepseek-v4.1-flash": { "name": "DeepSeek V4.1 Flash", "limit": { "context": 1048000, "output": 393216 } }
@@ -52,9 +54,9 @@ jobs:
       - name: Run OpenCode review
         uses: link-seek/opencode-github-bot@v0.7.8 # probe: 非 200 即切 fallback（410 不再当 ok）
         with:
-          # 走 OpenDesign 公网上游（amr-link.open-design.ai），不经 litellm/内网网关。
+          # 走 OpenDesign 公网上游（域名放 repo 变量 vars.OPENCODE_BASE_URL，不硬编码）。
           # 括号外单引号避免 YAML 把 JSON 解析成 flow mapping。
-          model: '{"cli":"corouter/deepseek-v4.1-flash-eco","apiBase":"https://amr-link.open-design.ai/v1","fallback_cli":"corouter/deepseek-v4.1-flash","fallback_apiBase":"https://amr-link.open-design.ai/v1"}'
+          model: '{"cli":"corouter/deepseek-v4.1-flash-eco","apiBase":"${{ vars.OPENCODE_BASE_URL }}","fallback_cli":"corouter/deepseek-v4.1-flash","fallback_apiBase":"${{ vars.OPENCODE_BASE_URL }}"}'
           llm-api-key: ${{ secrets.COROUTER_API_KEY }}
           github-token: ${{ secrets.AGENT_GITHUB_TOKEN }}
           mode: review
