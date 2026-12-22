@@ -4,12 +4,12 @@ appName: opencode
 appLabel: opencode
 image:
   repository: swr.cn-north-9.myhuaweicloud.com/link-seek/opencode-tools
-  digest: sha256:b27ded6529017acef0d55a54a2622d52afed999986dd36a34ec4eebfd21e523c
+  digest: sha256:3c8c1b30bf1722038ac1955065a4de50b7ec97e32d2f81d6a5e74a9645a6f999
 # 静态 CLI 与主镜像分开发版；tag 与本次 opencode 版本一起转正。
 tools:
   enabled: true
   image:
-    tag: "2.4.3"
+    tag: "2.5.1"
 env:
   - name: PIPELINE_MANAGED
     value: "true"
