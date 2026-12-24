@@ -7,7 +7,7 @@ name: opencode
 # 评论门只认 OWNER/MEMBER（组织外 collaborator 喊不动）。
 # 注：issues.assigned 发起人调 API 时平台已要求 push 权限，故不验 sender association。
 # 构建流水线全是 schedule/手动触发，合 PR 不会自动打镜像。
-# 前提：repo settings 需有 OPENCODE_API_KEY（Go 订阅 key）。
+# 前提：JEV intake 用 OPENCODE_API_KEY；agent 任务用 COROUTER_API_KEY（OpenDesign 上游）。
 
 on:
   issue_comment:
@@ -33,10 +33,9 @@ jobs:
           fetch-depth: 1
           token: ${{ secrets.AGENT_GITHUB_TOKEN }}
       - name: Run intake triage
-        uses: link-seek/opencode-github-bot@v0.7.8 # probe: 非 200 即切 fallback（410 不再当 ok）
+        uses: link-seek/opencode-github-bot@v0.7.9 # probe: 非 200 即切 fallback（410 不再当 ok）
         env:
           OPENCODE_API_KEY: ${{ secrets.OPENCODE_API_KEY }}
-          OPENCODE_API_KEY_BULK: ${{ secrets.OPENCODE_API_KEY_BULK }}
           JEV_MODEL: ${{ vars.JEV_MODEL }}
         with:
           model: ${{ vars.OPENCODE_MODEL }}
@@ -82,13 +81,10 @@ jobs:
 
       - name: Run OpenCode (review)
         if: github.event_name != 'issues'
-        uses: link-seek/opencode-github-bot@v0.7.8 # probe: 非 200 即切 fallback（410 不再当 ok）
-        env:
-          OPENCODE_API_KEY: ${{ secrets.OPENCODE_API_KEY }}
-          OPENCODE_API_KEY_BULK: ${{ secrets.OPENCODE_API_KEY_BULK }}
+        uses: link-seek/opencode-github-bot@v0.7.9 # probe: 非 200 即切 fallback（410 不再当 ok）
         with:
           model: ${{ vars.OPENCODE_MODEL }} # 引擎ID走org变量，一改全仓所有流水线生效
-          llm-api-key: ${{ secrets.OPENCODE_API_KEY }}
+          llm-api-key: ${{ secrets.COROUTER_API_KEY }}
           github-token: ${{ secrets.AGENT_GITHUB_TOKEN }}
           mode: review
           pr-number: ${{ github.event.issue.number || github.event.pull_request.number }}
@@ -98,13 +94,10 @@ jobs:
 
       - name: Run OpenCode for assigned issue
         if: github.event_name == 'issues'
-        uses: link-seek/opencode-github-bot@v0.7.8 # probe: 非 200 即切 fallback（410 不再当 ok）
-        env:
-          OPENCODE_API_KEY: ${{ secrets.OPENCODE_API_KEY }}
-          OPENCODE_API_KEY_BULK: ${{ secrets.OPENCODE_API_KEY_BULK }}
+        uses: link-seek/opencode-github-bot@v0.7.9 # probe: 非 200 即切 fallback（410 不再当 ok）
         with:
           model: ${{ vars.OPENCODE_MODEL }} # 引擎ID走org变量，一改全仓所有流水线生效
-          llm-api-key: ${{ secrets.OPENCODE_API_KEY }}
+          llm-api-key: ${{ secrets.COROUTER_API_KEY }}
           github-token: ${{ secrets.AGENT_GITHUB_TOKEN }}
           mode: fix-issue
           issue-number: ${{ github.event.issue.number }}
