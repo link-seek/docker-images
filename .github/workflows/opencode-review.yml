@@ -28,7 +28,7 @@ jobs:
         uses: link-seek/opencode-github-bot@v0.7.9 # probe: 非 200 即切 fallback（410 不再当 ok）
         with:
           model: ${{ vars.OPENCODE_MODEL }} # 引擎ID集中在org变量，一改全仓生效
-          llm-api-key: ${{ secrets.COROUTER_API_KEY }}
+          llm-api-key: ${{ secrets.OPENDESIGN_KEY }}
           github-token: ${{ secrets.AGENT_GITHUB_TOKEN }}
           mode: review
           pr-number: ${{ github.event.pull_request.number }}
