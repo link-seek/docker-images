@@ -1,21 +1,23 @@
-# 打包 vs 部署分工铁律（2026-11-16 修订，与 infra#461/#490 同源）
+# 打包 vs 部署分工铁律（2026-12-24 修订）
 
 - **商家（本仓及各应用仓）对运行结果负责**：业务逻辑 + 镜像 + manifest + 配送闭环，digest 即行为版本号；manifest 跟镜像走，同一仓同一 PR。
-- **infra 只留底座**：flux-system、egress、etcd、Caddy/DNS、tailnet、namespace/配额/网络策略；pod 层（manifest/env/secret/副本/pin）一律是应用仓的事，infra 不伸手。
-- **配送 = Flux pull**：生产 Flux 对账 main 分支 manifest 自动拉；老 compose `deliver-*` 已退役（k3s-apply 仅留 Secret 轮换应急）。
-- **回滚 = 换 digest/revert**：git 历史即备份，不在机器上存回滚逻辑。
-- **密钥**：真值只活 GitHub Secrets + 目标机 `.env`（600）；本镜像内无真值（`LITELLM_*` 等全走 env 引用）。
+- **infra 只留底座**：flux-system、默认网络策略/配额、出口、DNS/入口、tailnet、SOPS 与密钥、namespace 骨架；pod 层（manifest/env/secret/副本/pin）一律是应用仓的事，infra 不伸手。
+- **配送 = Flux 拉 OCI 制品**：应用仓 push main → CI `flux push artifact` 到 `oci://swr.cn-north-9.myhuaweicloud.com/link-seek/<app>-manifests:latest` → 集群 `OCIRepository` 轮询 latest → `Kustomization` 按 `./clusters/<cluster>` 对账；换 digest 即切行为版本。
+- **两集群、一套交付层**：A 生产集群机器层在 `link-seek/talos-prod`，B 冷备维护集群在 `link-seek/talos-ops`；交付层共用 `link-seek/k8s-platform`（`clusters/prod` / `clusters/ops`），改 Flux 根/addon 会同时影响两集群。
+- **回滚 = 换 digest / revert**：git 历史即备份，不在机器上存回滚逻辑。
+- **密钥**：真值只活 GitHub Secrets 与集群 K8s Secret（SOPS 加密，解密钥匙在 `flux-system/sops-age`）；本镜像内无真值（`LITELLM_*` 等全走 env 引用）。
 
 # 生产环境说明（直连模型）
 
 本容器内各云 CLI 已直接配好凭证。需要查云资源时直接在容器内执行对应 CLI。不要向用户索取任何密钥。所有查询优先只读。执行变更类操作前必须先向用户确认。
 
-- 铁律：所有测试/验证类负载只跑在 GitHub 临时 runner（ephemeral，现建现焚）上；禁止以任何形式落到生产常驻节点（hw21/hw41/ali-gz/.69 k3s 等）——含 canary、探针、试送靶机、tailnet 加网生产簇。生产只接受 Flux 对账/main 切流；k3d 预检等验证一律用 ephemeral runner + 临时名。（2026-11-02 hw41 误投教训：deliver-stack 曾被 dispatch 到 host:mesh-hw-41 起 canary，探针红才没切流；此后生产节点只跑正式切流，不当试验场。）
+- 铁律：所有测试/验证类负载只跑在 GitHub 临时 runner（ephemeral，现建现焚）上；禁止以任何形式落到生产常驻节点（A 集群 `host-192-168-1-76` / `talos-hw21` / `talos-hw41` / `talos-ali-sz` / `talos-nh6-3nd` / `talos-edk-lpt` / `talos-dxp-hrb`；B 集群 `talos-ops-cp-01` / `talos-ops-edge-01`）——含 canary、探针、试送靶机、tailnet 加网生产簇。生产只接受 Flux 对账切流。
+- 节点层只读：改节点走 `talos-apply` / `talos-upgrade` 这类带审批门的 workflow，不手工改线上节点；节点真源是目标仓的 `talos/nodes.yaml`。
 - 触发分级：`user` 身份（只动 HW）可流水线触发、无人值守——门禁全绿＋fail-closed，只验收结果；`admin` 身份（碰 OCI/阿里云等非 HW）必须活人手动 dispatch、全程盯到底，禁止自动触发。
 - 底座红线（软约束，RBAC/Kyverno/分支保护是硬底；下面每一次越线都必须单独向用户确认）：
   越线清单：直推 main、`--admin` 合并、写 flux-system/kube-system/kube-public/kube-node-lease/kyverno、删改线上数据、云 AK 高危操作（开关机/删机/改网络/删资源）、节点 SSH 写操作、用 `GH_TOKEN` 合并 main。
   协议：识别出越线 → 立刻停下 → 用显式提问逐项确认，每次越线单独确认一次，不把多次越线打包成一次确认，不默认通过；被拒（RBAC/Kyverno/分支保护）就停，不要绕行。
-  正常链路：发布走代码仓+Flux+digest pin，手动 kubectl 只限 `opencode-sandbox`/自有 ns 试飞；云凭证与节点 SSH 默认只读；`GH_TOKEN` 只用于开 PR/推分支。
+  正常链路：发布走应用仓+Flux+digest pin，手动 kubectl 只限 `opencode-sandbox`/自有 ns 试飞；云凭证与节点 SSH 默认只读；`GH_TOKEN` 只用于开 PR/推分支。
 
 密钥验证白名单（只读验证可直接跑，不用问；名单外的命令先问）：
 - `gh auth status`（GitHub 身份）
@@ -90,6 +92,7 @@ SSH 直连（`tssh` 已烘入镜像，key-only，免 pty 喂密码）：
 - `/workspace` 为默认工作目录（git 仓库，改动前会自动 checkpoint）。
 - 若挂载了 `/old-workspace`，那是历史业务目录，优先只读；需要改动必须先向用户确认。
 - 模型经由本地 LiteLLM 网关调用。不要在容器内改动 `/root/.config/opencode/` 下的文件（随容器重建丢失）；要改默认配置请改镜像仓库重打镜像。
+- 文档漂移：本文与线上冲突时，以 `kubectl` / 目标仓真值为准，并当场提 PR 修本文，不要照旧文档操作。
 
 - 铁律：运行环境缺工具时，禁止在容器内手工安装——去仓库 Dockerfile 加、走流水线重打镜像（2026-10-09 runner 黑户事故教训，详见 docker/README.md）。
 
