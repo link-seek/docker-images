@@ -199,3 +199,8 @@ CVE-2025-71330 exp:2027-03-31
 # 同样只存在于上游预编译的 Go CLI（gh/tailscale/kubectl/flux/…），本仓无重编译路径；
 # 与 97044/97047-97049 同批处理，等上游换 Go 1.27.5+ 重发后 bump ARG 再清。exp 到期重审。
 CVE-2026-97050 exp:2027-03-31
+
+# 2026-12-24 tools bake 认领：trivy-db 新增 npm 自带 promzard 3.0.1（usr/lib/node_modules/npm/node_modules/promzard）。
+# HIGH、无修复版；与已认领的 npm/tar 同口径：构建期 npm 传递依赖、容器内无公网监听面。
+# 正在运行的 2.5.1 旧镜像同样带该包，属新 CVE 披露而非本次变更引入；上游修版后清条目，exp 到期重审。
+CVE-2026-127109 exp:2027-03-31
