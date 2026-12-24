@@ -33,7 +33,7 @@ jobs:
           fetch-depth: 1
           token: ${{ secrets.AGENT_GITHUB_TOKEN }}
       - name: Run intake triage
-        uses: link-seek/opencode-github-bot@v0.7.9 # probe: 非 200 即切 fallback（410 不再当 ok）
+        uses: link-seek/opencode-github-bot@v0.7.9 # 单模型：probe 非 200 直接失败（无 fallback）
         env:
           OPENCODE_API_KEY: ${{ secrets.OPENCODE_API_KEY }}
           JEV_MODEL: ${{ vars.JEV_MODEL }}
@@ -81,7 +81,7 @@ jobs:
 
       - name: Run OpenCode (review)
         if: github.event_name != 'issues'
-        uses: link-seek/opencode-github-bot@v0.7.9 # probe: 非 200 即切 fallback（410 不再当 ok）
+        uses: link-seek/opencode-github-bot@v0.7.9 # 单模型：probe 非 200 直接失败（无 fallback）
         with:
           model: ${{ vars.OPENCODE_MODEL }} # 引擎ID走org变量，一改全仓所有流水线生效
           llm-api-key: ${{ secrets.OPENDESIGN_KEY }}
@@ -94,7 +94,7 @@ jobs:
 
       - name: Run OpenCode for assigned issue
         if: github.event_name == 'issues'
-        uses: link-seek/opencode-github-bot@v0.7.9 # probe: 非 200 即切 fallback（410 不再当 ok）
+        uses: link-seek/opencode-github-bot@v0.7.9 # 单模型：probe 非 200 直接失败（无 fallback）
         with:
           model: ${{ vars.OPENCODE_MODEL }} # 引擎ID走org变量，一改全仓所有流水线生效
           llm-api-key: ${{ secrets.OPENDESIGN_KEY }}
