@@ -91,4 +91,4 @@ images/mirror.yaml（唯一真相：src → SWR dst）
 - 增删镜像 = 改 `images/mirror.yaml` 合 PR。
 - 规则：`src`/`dst` 必带 tag、禁 `:latest`（可审计/可复现）；`skopeo copy --all` 保多架构与摘要。
 - 凭据：复用 `SWR_LOGIN_USER` / `SWR_LOGIN_PASS`（`skopeo login`，脚本不接触密码）。
-- 典型用途：给 infra 的 k3s 组件（如 system-upgrade-controller）提供 SWR 镜像，集群无需外网。
+- 典型用途：给集群组件（镜像预热/离线拉取场景）提供 SWR 镜像，集群无需外网。
