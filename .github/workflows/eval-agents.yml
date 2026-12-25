@@ -11,10 +11,10 @@ on:
         required: true
         type: string
       tasks:
-        description: "任务列表（逗号分隔：small_fix,multi_file,long_log）"
+        description: "任务列表（逗号分隔）"
         required: false
         type: string
-        default: "small_fix,multi_file,long_log"
+        default: "small_fix,multi_file,long_log,delegation_probe"
       arms:
         description: "对照组（逗号分隔，默认 build,lead）"
         required: false
