@@ -160,7 +160,7 @@ RUN git config --global url."git@github.com:".insteadOf "https://github.com/" \
  && chmod 600 /root/.ssh/config
 # opencode-cognee 文件插件（与 tools 线同版本；OpenCode 目录扫描加载，不写 jsonc plugins 数组）。
 # 2026-11-27 起 opencode-mem 已下线：旧库迁入 Cognee（u_team），归档见 PVC 下 opencode-mem.retired-*。
-ARG OPENCODE_COGNEE_VERSION=0.5.0
+ARG OPENCODE_COGNEE_VERSION=0.5.1
 RUN curl -fsSL -o /tmp/cognee.tgz \
       "https://github.com/link-seek/opencode-cognee/archive/refs/tags/v${OPENCODE_COGNEE_VERSION}.tar.gz" \
  && tar -xzf /tmp/cognee.tgz -C /tmp \
