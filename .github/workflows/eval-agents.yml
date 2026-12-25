@@ -20,6 +20,13 @@ on:
         required: false
         type: string
         default: "build,lead"
+  # 临时：分支验证用（合 main 前删掉 push 触发，只保留 workflow_dispatch）
+  push:
+    branches:
+      - feat/lead-worker-agents
+    paths:
+      - docker/opencode-tools/eval/**
+      - .github/workflows/eval-agents.yml
 
 permissions:
   contents: read
@@ -36,6 +43,9 @@ jobs:
     env:
       COROUTER_BASE_URL: ${{ fromJSON(vars.OPENCODE_MODEL).apiBase }}
       COROUTER_API_KEY: ${{ secrets.OPENDESIGN_KEY }}
+      EVAL_IMAGE: ${{ inputs.image || 'ghcr.io/link-seek/opencode-tools:ci-51815340562' }}
+      EVAL_TASKS: ${{ inputs.tasks || 'small_fix,multi_file,long_log' }}
+      EVAL_ARMS: ${{ inputs.arms || 'build,lead' }}
     steps:
       - uses: actions/checkout@v4
 
@@ -43,16 +53,16 @@ jobs:
         run: echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
 
       - name: Pull image
-        run: docker pull "${{ inputs.image }}"
+        run: docker pull "$EVAL_IMAGE"
 
       - name: Run A/B eval
         run: |
           set -euo pipefail
           python3 docker/opencode-tools/eval/run_eval.py \
-            --image "${{ inputs.image }}" \
+            --image "$EVAL_IMAGE" \
             --out eval-out \
-            --tasks "${{ inputs.tasks }}" \
-            --arms "${{ inputs.arms }}"
+            --tasks "$EVAL_TASKS" \
+            --arms "$EVAL_ARMS"
 
       - name: Upload eval artifact
         if: always()
