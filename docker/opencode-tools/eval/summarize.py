@@ -43,6 +43,7 @@ def main():
         "top_session": {},
         "total": {"input": 0, "output": 0, "reasoning": 0, "cache_read": 0, "cache_write": 0, "cost": 0.0},
         "top_parts": {"count": 0, "bytes": 0, "by_type": {}},
+        "top_message_agents": {},
     }
     top_from_jsonl = load_top_session_id(jsonl_path)
     metrics["jsonl_session_id"] = top_from_jsonl
@@ -124,6 +125,22 @@ def main():
             }
         except sqlite3.Error as exc:
             metrics["top_parts"]["error"] = str(exc)
+        try:
+            msgs = con.execute(
+                "select type, data from session_message where session_id = ?", (top["id"],)
+            ).fetchall()
+            agents = {}
+            for m in msgs:
+                try:
+                    d = json.loads(m["data"] or "{}")
+                except Exception:
+                    continue
+                a = d.get("agent")
+                if a:
+                    agents[a] = agents.get(a, 0) + 1
+            metrics["top_message_agents"] = agents
+        except sqlite3.Error as exc:
+            metrics["top_message_agents_error"] = str(exc)
 
     Path(out_path).write_text(json.dumps(metrics, ensure_ascii=False, indent=2))
 

@@ -49,7 +49,8 @@ def make_tasks():
         "prompt": (
             "为订单总价增加折扣功能：订单小计 >= 200 打 8 折，>= 100 打 9 折，否则原价；"
             "折扣按原价计算，最终金额保留两位小数。请更新相关实现与测试，"
-            "确保 `python3 -m unittest discover -s tests -q` 通过。"
+            "确保 pricing、service、invoice、report、checkout 等模块对外给出的金额都使用折后总价，"
+            "并让 `python3 -m unittest discover -s tests -q` 通过。"
         ),
         "files": {
             "app/__init__.py": "",
@@ -85,15 +86,33 @@ def make_tasks():
                 "        \"total\": total(order),\n"
                 "    }\n"
             ),
+            "app/invoice.py": (
+                "from app.models import Order\n"
+                "from app.pricing import total\n\n\n"
+                "def render_invoice(order: Order) -> str:\n"
+                "    return f\"subtotal={order.subtotal():.2f} total={total(order):.2f}\"\n"
+            ),
+            "app/report.py": (
+                "from app.models import Order\n\n\n"
+                "def summary(order: Order) -> dict:\n"
+                "    return {\n"
+                "        \"items\": len(order.items),\n"
+                "        \"amount\": round(order.subtotal(), 2),\n"
+                "    }\n"
+            ),
+            "app/checkout.py": (
+                "from app.models import Order\n\n\n"
+                "def payable(order: Order) -> float:\n"
+                "    return round(order.subtotal(), 2)\n"
+            ),
             "tests/test_pricing.py": (
                 "import unittest\n\n"
-                "from app.models import Item\n"
+                "from app.models import Item, Order\n"
                 "from app.pricing import total\n"
                 "from app.service import quote\n\n\n"
                 "class TestPricing(unittest.TestCase):\n"
                 "    def test_basic_total(self):\n"
                 "        order_items = [Item('a', 10.0, 2), Item('b', 5.0, 2)]\n"
-                "        from app.models import Order\n"
                 "        self.assertEqual(total(Order(order_items)), 30.0)\n\n"
                 "    def test_basic_quote(self):\n"
                 "        q = quote([Item('a', 15.0, 2)])\n"
@@ -205,14 +224,22 @@ def grade(task_name, workdir):
             "from app.models import Item, Order\n"
             "from app.pricing import discount_rate, total\n"
             "from app.service import quote\n"
+            "from app.invoice import render_invoice\n"
+            "from app.report import summary\n"
+            "from app.checkout import payable\n"
             "assert abs(discount_rate(99.99) - 0.0) < 1e-9\n"
             "assert abs(discount_rate(100.0) - 0.1) < 1e-9\n"
             "assert abs(discount_rate(199.99) - 0.1) < 1e-9\n"
             "assert abs(discount_rate(200.0) - 0.2) < 1e-9\n"
-            "assert abs(total(Order([Item('a', 50.0, 2)])) - 90.0) < 1e-6\n"
-            "assert abs(total(Order([Item('a', 100.0, 2)])) - 160.0) < 1e-6\n"
+            "o120 = Order([Item('a', 50.0, 2)])\n"
+            "o200 = Order([Item('a', 100.0, 2)])\n"
+            "assert abs(total(o120) - 90.0) < 1e-6\n"
+            "assert abs(total(o200) - 160.0) < 1e-6\n"
             "q = quote([Item('x', 60.0, 2)])\n"
             "assert abs(q['subtotal'] - 120.0) < 1e-6 and abs(q['total'] - 108.0) < 1e-6\n"
+            "assert abs(summary(o120)['amount'] - 90.0) < 1e-6\n"
+            "assert abs(payable(o120) - 90.0) < 1e-6\n"
+            "assert '90.00' in render_invoice(o120)\n"
             "print('hidden-ok')\n"
         )])
     elif task_name == "long_log":
