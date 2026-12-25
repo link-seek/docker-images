@@ -67,6 +67,20 @@ command:
     exec: "python3 /usr/local/lib/send-mail/md2html.py"
     exit-status: 2
 
+  fonts-cjk:
+    # #539：team 镜像此前零字体，本地渲染中文变豆腐块；断言 CJK 字族可被 fontconfig 识别
+    exec: "fc-list :lang=zh | grep -qi wqy && echo cjk-font-ok"
+    exit-status: 0
+    stdout:
+      - 'cjk-font-ok'
+
+  fonts-dejavu:
+    # PIL/reportlab 找 DejaVuSans.ttf 靠 fonts-dejavu-core 的真实文件（不是 noto）
+    exec: "test -f /usr/share/fonts/truetype/dejavu/DejaVuSans.ttf && echo dejavu-ok"
+    exit-status: 0
+    stdout:
+      - 'dejavu-ok'
+
   design-skill:
     exec: "test -f /root/.agents/skills/open-design/SKILL.md && grep -c prepare_open_design_brief /root/.agents/skills/open-design/SKILL.md"
     exit-status: 0
