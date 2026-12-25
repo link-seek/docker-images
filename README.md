@@ -67,8 +67,17 @@ ghcr.io/browserless/chromium:<tag> + fonts-noto-cjk/emoji → ghcr.io/link-seek/
 
 1. dispatch `bake-browserless-cjk`（`browserless_tag=2.63.1`）→ 转正出 `:2.63.1`/`:latest`。
 2. dispatch `bake-team`（`opencode_tag=2.3.0`）→ 预检拉 browserless `:latest`，细测连通后转正。
-3. `charts/opencode/values-team.yaml` 改 image.digest 发 PR（manifest 跟镜像走，同一仓同一 PR）。
-4. 清单/部署：`k8s-platform` 的 chart HelmRelease（或应用仓 `deploy/`）对账上线；`opencode-team-env` Secret 由 pipeline 播种。
+3. `charts/opencode/values-team.yaml` 的 `image.digest` 跟随版本（**仅 chart 渲染兜底**：bake 预检会用当次构建 digest 覆盖；**生产 pin 不在本仓**）。
+4. 生产清单：opencode 抽取前在 `k8s-platform` 的 `clusters/prod/apps-staged/opencode/deployment-opencode-team.yaml`（主容器 + `root-home-seed` **两处** digest 同改）；已抽取的应用走各自仓 `deploy/`。Flux 单根对账 OCI 制品；`opencode-team-env` Secret 由 pipeline 播种。
+
+## 发版握手（一个点：镜像 digest）
+
+```
+bake-* 转正 → SWR 真实 digest（releases/*.json 记录）
+  → 在 k8s-platform（apps-staged）或应用仓 deploy/ 改清单 pin
+  → push main → OCI 制品 → 集群 Flux 单根对账
+本仓只产镜像 + 预检，不发生产清单、不发 HelmRelease。
+```
 
 ## 分工：商家 vs 配送（2026-11-23 更新：应用配送已收归本仓 + Flux）
 
