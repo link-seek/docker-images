@@ -34,6 +34,7 @@
 - `send-mail` / `fetch-mail`（163 SMTP/IMAP）
 - `cloudrobo`（CloudRobo 控制面 CLI + Python SDK，与 tools 线同版本；`cloudrobo <组> --help`、`python3 -c "from cloudrobo_core.sdk import ..."`）
 - open-design（MCP `open-design-mcp` + skill）
+- 字体（本地渲染用）：`fontconfig` + WenQuanYi Zen Hei（中文，`/usr/share/fonts/truetype/wqy/wqy-zenhei.ttc`）+ DejaVu（拉丁，`DejaVuSans.ttf`，PIL 的 `truetype('DejaVuSans.ttf')` 可直接命中）；注意本线未内置 PIL/reportlab，需要本地出图按铁律改 Dockerfile 重打；浏览器截图仍走 browserless
 - `cognee` 文件插件（长期记忆：`memory_search` / `memory_remember` 工具 + 自动召回/归档；身份固定为 `team`）
 - `ssh` / `sshpass`（openssh-client + 密码认证）：免密走 key/agent；只有密码时用 `SSHPASS="$PW" sshpass -e ssh -o StrictHostKeyChecking=accept-new user@host '<cmd>'`（`-p` 会把密码带进 ps，别用）。本线不在 tailnet，目标机走可达 IP/域名；私钥/密码不进镜像。
 

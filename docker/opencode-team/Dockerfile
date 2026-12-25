@@ -53,6 +53,18 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     && rm -rf /var/lib/apt/lists/* \
  && git --version && ssh -V && sshpass -V && node --version && msmtp --version
 
+# 字体（#539：本镜像此前零字体，容器内用 PIL/reportlab 等本地渲染中文会变豆腐块）：
+# - wqy-zenhei 中文字体 + dejavu-core 拉丁字体，与 tools 线同源（noto-cjk 安装体积 ~91MB，精简线不取）；
+# - fontconfig 提供 fc-list/fc-match（PIL 的 `ImageFont.truetype('DejaVuSans.ttf')` 靠 dejavu-core 命中）；
+# - 浏览器渲染仍走独立 browserless（自带 CJK），本层只覆盖"镜像内本地渲染"场景。
+RUN apt-get update && apt-get install -y --no-install-recommends \
+      fontconfig fonts-wqy-zenhei fonts-dejavu-core \
+ && rm -rf /var/lib/apt/lists/* \
+ && fc-cache -f >/dev/null \
+ && test -f /usr/share/fonts/truetype/dejavu/DejaVuSans.ttf \
+ && fc-list :lang=zh | grep -qi wqy \
+ && echo "fonts ok"
+
 # openssh-server：单独一层（避免撑大基础层超"单层体积门"），并清掉安装时生成的 host 私钥
 # （运行时在 /root/.ssh/sshd 现生成；否则 Trivy 密钥扫描会把 baked 私钥判成 HIGH secret）。
 RUN apt-get update && apt-get install -y --no-install-recommends openssh-server \
