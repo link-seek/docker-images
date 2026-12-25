@@ -1,0 +1,63 @@
+name: eval-agents
+
+# 手工触发的 A/B 行为评测（只跑 GitHub ephemeral runner，不连 K8s/Tailnet）。
+# 对比同一镜像：基线 default_agent=build，实验 default_agent=lead（镜像默认）。
+# 模型复用 org 变量 OPENCODE_MODEL.apiBase 的公网端点 + org secret OPENDESIGN_KEY。
+on:
+  workflow_dispatch:
+    inputs:
+      image:
+        description: "被测镜像 ref（如 ghcr.io/link-seek/opencode-tools:ci-xxx）"
+        required: true
+        type: string
+      tasks:
+        description: "任务列表（逗号分隔：small_fix,multi_file,long_log）"
+        required: false
+        type: string
+        default: "small_fix,multi_file,long_log"
+      arms:
+        description: "对照组（逗号分隔，默认 build,lead）"
+        required: false
+        type: string
+        default: "build,lead"
+
+permissions:
+  contents: read
+  packages: read
+
+concurrency:
+  group: eval-agents-${{ github.run_id }}
+  cancel-in-progress: false
+
+jobs:
+  eval:
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    env:
+      COROUTER_BASE_URL: ${{ fromJSON(vars.OPENCODE_MODEL).apiBase }}
+      COROUTER_API_KEY: ${{ secrets.OPENDESIGN_KEY }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Login GHCR
+        run: echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+
+      - name: Pull image
+        run: docker pull "${{ inputs.image }}"
+
+      - name: Run A/B eval
+        run: |
+          set -euo pipefail
+          python3 docker/opencode-tools/eval/run_eval.py \
+            --image "${{ inputs.image }}" \
+            --out eval-out \
+            --tasks "${{ inputs.tasks }}" \
+            --arms "${{ inputs.arms }}"
+
+      - name: Upload eval artifact
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: eval-agents-${{ github.run_id }}
+          path: eval-out/
+          retention-days: 14
