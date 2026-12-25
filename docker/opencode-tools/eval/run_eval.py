@@ -45,6 +45,14 @@ def make_tasks():
         },
     }
 
+    tasks["delegation_probe"] = {
+        "prompt": (
+            "请先用 subagent 工具把实现任务派给 worker：修复 calc.py 中 add 返回错误的问题，"
+            "并运行 `python3 -m unittest discover -s tests -q`。等 worker 回报后由你验收并给出最终结论。"
+        ),
+        "files": dict(tasks["small_fix"]["files"]),
+    }
+
     tasks["multi_file"] = {
         "prompt": (
             "为订单总价增加折扣功能：订单小计 >= 200 打 8 折，>= 100 打 9 折，否则原价；"
@@ -213,7 +221,7 @@ def grade(task_name, workdir):
             ok = False
 
     check("unittest", [sys.executable, "-m", "unittest", "discover", "-s", "tests", "-q"])
-    if task_name == "small_fix":
+    if task_name in ("small_fix", "delegation_probe"):
         check("hidden", [sys.executable, "-c", (
             "from calc import add, multiply\n"
             "assert add(2, 3) == 5 and add(-1, 1) == 0 and multiply(4, 5) == 20\n"

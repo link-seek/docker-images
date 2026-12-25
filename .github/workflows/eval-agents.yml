@@ -44,7 +44,7 @@ jobs:
       COROUTER_BASE_URL: ${{ fromJSON(vars.OPENCODE_MODEL).apiBase }}
       COROUTER_API_KEY: ${{ secrets.OPENDESIGN_KEY }}
       EVAL_IMAGE: ${{ inputs.image || 'ghcr.io/link-seek/opencode-tools:ci-51821565441' }}
-      EVAL_TASKS: ${{ inputs.tasks || 'small_fix,multi_file,long_log' }}
+      EVAL_TASKS: ${{ inputs.tasks || 'delegation_probe,multi_file' }}
       EVAL_ARMS: ${{ inputs.arms || 'build,lead' }}
     steps:
       - uses: actions/checkout@v4
