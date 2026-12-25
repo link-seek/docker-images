@@ -41,7 +41,7 @@ Actions → bake-tools → Run workflow，必填 `opencode_tag`（变体用 `ima
 第二条流水线：`docker/opencode-team/Dockerfile` + `bake-team.yml` + `charts/opencode/values-team.yaml`。
 
 ```text
-opencode 官方 v2 二进制（glibc）→ ubuntu:24.04 → gh + agent-browser + opencode-cognee 插件 + 邮件三件套 + obsutil + CloudRobo + 字体（fontconfig / wqy-zenhei / dejavu）
+opencode 官方 v2 二进制（glibc）→ ubuntu:24.04 → gh + agent-browser + opencode-cognee 插件 + 邮件三件套 + obsutil + CloudRobo + 字体（fontconfig / wqy-zenhei / dejavu）+ 本地渲染（Pillow / reportlab）
   → ghcr.io/link-seek/opencode-team:<tag> + :latest
   → SWR north-9 link-seek（同名，直推）
 ```

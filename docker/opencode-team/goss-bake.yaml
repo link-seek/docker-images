@@ -81,6 +81,20 @@ command:
     stdout:
       - 'dejavu-ok'
 
+  render-pillow:
+    # #539 续：字体之外必须真能渲中文（有像素才算，防 tofu 也算"画出来了"的假绿）
+    exec: "python3 -c \"from PIL import Image,ImageDraw,ImageFont; f=ImageFont.truetype('/usr/share/fonts/truetype/wqy/wqy-zenhei.ttc',20); i=Image.new('L',(120,40),0); ImageDraw.Draw(i).text((2,6),'中文',font=f,fill=255); print('pillow-ok', bool(i.getbbox()))\""
+    exit-status: 0
+    stdout:
+      - 'pillow-ok True'
+
+  render-reportlab:
+    # reportlab 注册 TTC 并能出 PDF（跟构建期断言同一路径）
+    exec: "python3 -c \"from reportlab.pdfbase import pdfmetrics; from reportlab.pdfbase.ttfonts import TTFont; pdfmetrics.registerFont(TTFont('WQY','/usr/share/fonts/truetype/wqy/wqy-zenhei.ttc')); import reportlab; print('reportlab-ok', reportlab.Version)\""
+    exit-status: 0
+    stdout:
+      - 'reportlab-ok'
+
   design-skill:
     exec: "test -f /root/.agents/skills/open-design/SKILL.md && grep -c prepare_open_design_brief /root/.agents/skills/open-design/SKILL.md"
     exit-status: 0

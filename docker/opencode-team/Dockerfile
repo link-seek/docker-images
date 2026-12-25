@@ -174,6 +174,13 @@ RUN curl -fsSL -o /tmp/cognee.tgz \
 # certifi 钉死（CVE GHSA-6q48：旧版 bundle 已沦陷中间 CA，Trivy CRITICAL 门）。
 RUN pip3 install --no-cache-dir --break-system-packages "certifi==2026.11.20" "markitdown==0.1.9" \
  && markitdown --version
+# 本地渲染栈（#539 续）：字体之外还要有渲染库，否则 `ImageFont`/`reportlab` 仍是 ModuleNotFound。
+# - 版本口径与 tools 线一致：Pillow 13.0.0（tools 已验证）；reportlab 5.2.0（硬依赖 pillow>=13）。
+# - 构建期真渲染一遍：PIL 用 wqy 画中文有像素、reportlab 注册同一 TTC 并能出 %PDF；防"装了渲不出"。
+# - HTML→PDF（weasyprint 需 pango/cairo 系统库）不在本层，真需要再单开。
+ARG RENDER_PY_DEPS="Pillow==13.0.0 reportlab==5.2.0"
+RUN pip3 install --no-cache-dir --break-system-packages $RENDER_PY_DEPS \
+ && python3 -c "import io; from PIL import Image,ImageDraw,ImageFont; import reportlab; from reportlab.pdfbase import pdfmetrics; from reportlab.pdfbase.ttfonts import TTFont; from reportlab.pdfgen import canvas; TTF='/usr/share/fonts/truetype/wqy/wqy-zenhei.ttc'; f=ImageFont.truetype(TTF,20); im=Image.new('L',(160,48),0); ImageDraw.Draw(im).text((4,8),'中文测试',font=f,fill=255); assert im.getbbox(), 'PIL 未画出像素'; pdfmetrics.registerFont(TTFont('WQY',TTF)); buf=io.BytesIO(); c=canvas.Canvas(buf,pagesize=(200,100)); c.setFont('WQY',16); c.drawString(10,40,'中文测试'); c.save(); assert buf.getvalue().startswith(b'%PDF'), buf.getvalue()[:8]; print('render-ok',f.getlength('中文测试'),'reportlab',reportlab.Version)"
 # - send-mail：msmtp 薄包装（配置全走 SMTP_* 环境变量）
 # - fetch-mail：IMAP 只读薄客户端（标准库 imaplib；IMAP_* 缺省回落 SMTP_*，163 收发共用授权码）
 # - md2html：send-mail -m 用的 markdown→HTML 转换（烘焙 markdown+premailer）
