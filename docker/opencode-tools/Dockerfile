@@ -142,6 +142,9 @@ RUN [ "$(npm root -g)" = "$NODE_PATH" ] || { echo "FAIL: npm root -g=$(npm root 
 # 2.1.4 实测 daemon 只读 opencode.json，.jsonc 同内容零命中（debug config 0 结果）。
 COPY docker/opencode-tools/AGENTS.md /root/.config/opencode/
 COPY docker/opencode-tools/opencode.jsonc /root/.config/opencode/opencode.json
+# 角色定义（lead=默认主代理/总揽者，worker/reviewer=子代理）：只靠 prompt 约定分工，
+# 权限沿用全局 allow，不做硬隔离；定义见 agents/*.md。
+COPY docker/opencode-tools/agents/ /root/.config/opencode/agents/
 # git 默认走 SSH（github.com 被 SNI 阻断时 HTTPS 不可用；SSH 443 可达）：
 # - 全局 insteadOf：任何 https://github.com/... 读写自动改写为 SSH
 # - gh CLI 默认协议 ssh（gh repo clone / gh auth git-credential）

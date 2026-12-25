@@ -133,6 +133,29 @@ command:
     exec: "grep -q 'id: \"cognee\"' /.opencode/plugins/cognee/index.ts"
     exit-status: 0
 
+  custom-agents-baked:
+    # 角色文件烘入 + mode 正确（lead=primary，worker/reviewer=subagent）
+    exec: "test -f /root/.config/opencode/agents/lead.md && grep -q '^mode: primary$' /root/.config/opencode/agents/lead.md && test -f /root/.config/opencode/agents/worker.md && grep -q '^mode: subagent$' /root/.config/opencode/agents/worker.md && test -f /root/.config/opencode/agents/reviewer.md && grep -q '^mode: subagent$' /root/.config/opencode/agents/reviewer.md && echo agents-ok"
+    exit-status: 0
+    stdout:
+      - 'agents-ok'
+
+  default-agent-lead:
+    # opencode 解析后的配置里 default_agent=lead（debug config 输出为多文档数组）
+    exec: "opencode debug config | jq -e 'any(.[] | select(.type == \"document\"); .info.default_agent == \"lead\")' >/dev/null && echo default-agent-ok"
+    exit-status: 0
+    timeout: 180000
+    stdout:
+      - 'default-agent-ok'
+
+  custom-agents-loaded:
+    # 角色被 opencode 正确加载；对 edit/shell/subagent 没有任何 deny（软约定，不做硬隔离）
+    exec: "opencode debug agents | jq -e 'any(.[]; .id == \"lead\" and .mode == \"primary\") and any(.[]; .id == \"worker\" and .mode == \"subagent\") and any(.[]; .id == \"reviewer\" and .mode == \"subagent\") and (all(.[] | select(.id == \"lead\" or .id == \"worker\" or .id == \"reviewer\"); (.permissions | map(select((.action == \"edit\" or .action == \"shell\" or .action == \"subagent\") and .effect == \"deny\")) | length) == 0))' >/dev/null && echo custom-agents-ok"
+    exit-status: 0
+    timeout: 180000
+    stdout:
+      - 'custom-agents-ok'
+
   powerpoint-smoke:
     # 端到端：pptxgenjs 生成 1 页 deck → python-pptx 读回 → validate.py 全量校验（写作链路不靠网络）
     exec: "cd /tmp && printf 'const P=require(\"pptxgenjs\");const p=new P();p.layout=\"LAYOUT_WIDE\";const s=p.addSlide();s.addText(\"ok\",{x:1,y:1,w:4,h:1});p.writeFile({fileName:\"/tmp/goss-smoke.pptx\"}).then(()=>console.log(\"gen-ok\"));' > /tmp/goss-smoke.js && node /tmp/goss-smoke.js && python3 -c \"from pptx import Presentation; d=Presentation('/tmp/goss-smoke.pptx'); print('slides', len(d.slides))\" && python3 /root/.agents/skills/pptx/scripts/office/validate.py /tmp/goss-smoke.pptx && rm -f /tmp/goss-smoke.js /tmp/goss-smoke.pptx"
@@ -191,6 +214,21 @@ file:
 
   /.opencode/plugins/cognee/index.ts:
     exists: true
+
+  /root/.config/opencode/agents/lead.md:
+    exists: true
+    contents:
+      - 'mode: primary'
+
+  /root/.config/opencode/agents/worker.md:
+    exists: true
+    contents:
+      - 'mode: subagent'
+
+  /root/.config/opencode/agents/reviewer.md:
+    exists: true
+    contents:
+      - 'mode: subagent'
 
   /proc/1/cmdline:
     exists: true

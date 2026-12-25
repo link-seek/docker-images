@@ -2,6 +2,14 @@
   "$schema": "https://opencode.ai/config.json",
   "permission": "allow",
   "model": "corouter/deepseek-v4.1-flash-eco",
+  // 默认主代理：用户的对话助手/总揽者，按软约定把执行任务派给子代理（agents/lead.md）。
+  // 角色权限一律沿用全局 allow，不做硬隔离；build/plan 仍可手动切换。
+  "default_agent": "lead",
+  // 控制单次工具输出进上下文的体积（完整输出仍留 managed storage），减少主代理被长日志淹没。
+  "tool_output": {
+    "max_lines": 400,
+    "max_bytes": 32768
+  },
   // 长期记忆：opencode-cognee（Cognee REST + 每用户数据集 + EBAC 隔离）。
   // 以文件插件形式烘入 /.opencode/plugins/cognee/index.ts，由 OpenCode 目录扫描加载；
   // 不在 plugins 数组里写包 spec（包插件需要 opencode 自己的 npm 缓存，镜像里不建该缓存）。

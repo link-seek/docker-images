@@ -85,6 +85,12 @@ SSH 直连（`tssh` 已烘入镜像，key-only，免 pty 喂密码）：
 - 字体只有 wqy-zenhei（中文）+ DejaVu（拉丁）：deck 里写别的字体时，PowerPoint 端会替换，LibreOffice 的 QA 截图可能和真机字宽不一致——别用 QA 断言字宽/换行。
 - 版本 pin 在镜像仓 `docker/opencode-tools/Dockerfile` 的 `ANTHROPIC_SKILLS_REF`；bump=改那一行发 PR，不在容器内改 skill。
 
+协作模式（lead + 子代理）：
+
+- 默认主代理 `lead` 是用户的对话接口和总揽者：先讨论清楚目标/约束/验收标准，再拆任务派给子代理；小操作和关键检索可自己做，不强制派活。
+- 子代理（`worker` / `reviewer` / `explore`）是工人：按任务单执行并回传结论/证据/卡点；blocked 时如实说明、不静默扩范围，由 lead 判断是补任务单、换方向还是向用户升级。
+- 大范围探索、多文件改动、长日志和反复试错尽量交给子代理，保持主代理全局上下文干净；原始工具输出不要整段带回主对话。
+
 工作区说明：
 
 - `/workspace` 为默认工作目录（git 仓库，改动前会自动 checkpoint）。
