@@ -24,7 +24,7 @@ ARG FLUX_VERSION=2.10.1
 ARG HCLOUD_VERSION=7.3.12
 ARG HCLOUD_SHA256=cf0a4ffc75b62ebb6691a449855ef27281456e3879f8ff6510afb878ce4b1734
 # talosctl 与集群 Talos 版本对齐（A/B 均为 v1.14.7）；集群升版时同步 bump。
-ARG TALOSCTL_VERSION=1.14.7
+ARG TALOSCTL_VERSION=1.14.9
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
       ca-certificates curl tar gzip \
