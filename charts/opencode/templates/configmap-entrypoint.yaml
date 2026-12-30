@@ -76,4 +76,15 @@ data:
       printf '%s\n' 'Host v100-0001' '  HostName 1.94.192.234' '  User runner' '  IdentityFile ~/.ssh/id_v100' '  StrictHostKeyChecking no' '  UserKnownHostsFile /dev/null' 'Host v100-0002' '  HostName 114.116.228.0' '  User runner' '  IdentityFile ~/.ssh/id_v100' '  StrictHostKeyChecking no' '  UserKnownHostsFile /dev/null' >> /root/.ssh/config
       chmod 600 /root/.ssh/config
     fi
+    # ---- GitHub SSH key（可选；私钥 base64 由 env GITHUB_SSH_KEY 注入）----
+    # 镜像把 github.com 的 git 操作改写成了 SSH(443)。没有 key 时该改写只会报
+    # "Permission denied (publickey)"，因此这里做二选一：
+    #   有 GITHUB_SSH_KEY -> 写 id_ed25519，走 SSH；
+    #   没有 key          -> 撤回 insteadOf，退回 HTTPS（保持原有 GH_TOKEN 行为）。
+    if [ -n "${GITHUB_SSH_KEY:-}" ]; then
+      mkdir -p /root/.ssh && chmod 700 /root/.ssh
+      echo "${GITHUB_SSH_KEY}" | base64 -d > /root/.ssh/id_ed25519 2>/dev/null && chmod 600 /root/.ssh/id_ed25519
+    else
+      git config --global --unset-all url.git@github.com:.insteadof 2>/dev/null || true
+    fi
     exec opencode "$@"
