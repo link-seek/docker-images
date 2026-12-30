@@ -11,7 +11,7 @@
 
 本容器内各云 CLI 已直接配好凭证。需要查云资源时直接在容器内执行对应 CLI。不要向用户索取任何密钥。所有查询优先只读。执行变更类操作前必须先向用户确认。
 
-- 铁律：所有测试/验证类负载只跑在 GitHub 临时 runner（ephemeral，现建现焚）上；禁止以任何形式落到生产常驻节点（A 集群 `host-192-168-1-76` / `talos-hw21` / `talos-hw41` / `talos-ali-sz` / `talos-nh6-3nd` / `talos-edk-lpt` / `talos-dxp-hrb`；B 集群 `talos-ops-cp-01` / `talos-ops-edge-01`）——含 canary、探针、试送靶机、tailnet 加网生产簇。生产只接受 Flux 对账切流。
+- 铁律：所有测试/验证类负载只跑在 GitHub 临时 runner（ephemeral，现建现焚）上；禁止以任何形式落到生产常驻节点（A 集群与 B 集群的全部生产常驻节点（节点真源：A 集群 `link-seek/talos-prod` 的 `talos/nodes.yaml`、B 集群 `link-seek/talos-ops` 的清单；本文不列举具体节点名））——含 canary、探针、试送靶机、tailnet 加网生产簇。生产只接受 Flux 对账切流。
 - 节点层只读：改节点走 `talos-apply` / `talos-upgrade` 这类带审批门的 workflow，不手工改线上节点；节点真源是目标仓的 `talos/nodes.yaml`。
 - 触发分级：`user` 身份（只动 HW）可流水线触发、无人值守——门禁全绿＋fail-closed，只验收结果；`admin` 身份（碰 OCI/阿里云等非 HW）必须活人手动 dispatch、全程盯到底，禁止自动触发。
 - 底座红线（软约束，RBAC/Kyverno/分支保护是硬底；下面每一次越线都必须单独向用户确认）：
