@@ -159,7 +159,7 @@ RUN git config --global url."git@github.com:".insteadOf "https://github.com/" \
 # opencode-cognee 插件烘入（纯 TS，零 runtime 依赖；每用户数据集 + REST）。
 # OpenCode 只扫描 ~/.config/opencode/{plugin,plugins}/*.{ts,js} 作为文件插件；
 # 插件从 git tag tarball 安装（含 index.ts + lib.ts； OpenCode/bun 解析相对导入）。
-ARG OPENCODE_COGNEE_VERSION=0.6.1
+ARG OPENCODE_COGNEE_VERSION=0.6.2
 RUN curl -fsSL -o /tmp/cognee.tgz \
       "https://github.com/link-seek/opencode-cognee/archive/refs/tags/v${OPENCODE_COGNEE_VERSION}.tar.gz" \
  && tar -xzf /tmp/cognee.tgz -C /tmp \
@@ -170,12 +170,16 @@ RUN curl -fsSL -o /tmp/cognee.tgz \
  && test -f /.opencode/plugins/cognee/outbox.ts \
  && test -f /.opencode/plugins/cognee/capture-policy.ts \
  && test -f /.opencode/plugins/cognee/recall-text.ts \
+ && mkdir -p /usr/local/lib/opencode-cognee \
+ && cp -a "/tmp/opencode-cognee-${OPENCODE_COGNEE_VERSION}/scripts/." /usr/local/lib/opencode-cognee/ \
+ && test -f /usr/local/lib/opencode-cognee/memory-cli.mjs \
  && rm -rf /tmp/cognee.tgz "/tmp/opencode-cognee-${OPENCODE_COGNEE_VERSION}" \
  && npm cache clean --force && rm -rf /root/.npm /tmp/opencode-* 2>/dev/null; opencode --version
 # - send-mail：msmtp 薄包装（配置全走 SMTP_* 环境变量）
 # - fetch-mail：IMAP 只读薄客户端（标准库 imaplib；IMAP_* 缺省回落 SMTP_*，163 收发共用授权码）
 # - md2html：send-mail -m 用的 markdown→HTML 转换（烘焙依赖 markdown+premailer，见下）
 COPY docker/_shared/send-mail.sh /usr/local/bin/send-mail
+COPY docker/_shared/cognee-memory.sh /usr/local/bin/cognee-memory
 COPY docker/_shared/fetch-mail.py /usr/local/bin/fetch-mail
 COPY docker/_shared/md2html.py /usr/local/lib/send-mail/md2html.py
 # send-mail -m 烘焙依赖（社区标准配方；goss 转换冒烟不过则不发版）
