@@ -83,7 +83,9 @@ RUN pip3 install --no-cache-dir --break-system-packages --upgrade "cryptography=
  && oci --version
 
 # wrangler + agent-browser + lmnr-cli：npm 全局
-RUN npm install -g wrangler@4.169.1 \
+RUN npm install -g wrangler@4.177.0 ws@8.23.2 \
+ && rm -rf /usr/lib/node_modules/wrangler/node_modules/ws /usr/lib/node_modules/wrangler/node_modules/miniflare/node_modules/ws \
+ && grep -q '"version": "8.23.2"' /usr/lib/node_modules/ws/package.json \
  && wrangler --version \
  && npm cache clean --force && rm -rf /root/.npm
 RUN npm install -g "agent-browser@${AGENT_BROWSER_VERSION}" lmnr-cli@0.5.10 \
