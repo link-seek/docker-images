@@ -21,7 +21,7 @@
 
 密钥验证白名单（只读验证可直接跑，不用问；名单外的命令先问）：
 - `gh auth status`（GitHub 身份）
-- `hcloud ECS ListServersDetails --limit 1 --cli-region=cn-north-4`（华为云连通）
+- `hcloud ECS ListServersDetails --limit=1 --cli-region=cn-north-4`（华为云连通；KooCLI 参数必须 `--param=value`，`--limit 1` 会报 USE_ERROR）
 - `wrangler whoami`（Cloudflare 身份）
 - SMTP 建连（`send-mail` 发探针邮件走默认垃圾桶规则；批量群发先确认）
 - `tailscale status`（本节点在线）
@@ -38,7 +38,7 @@
 - `gh repo clone OWNER/REPO`：GitHub 克隆默认走 gh（已含 `gh auth` 身份），不用 `git clone`
 - GitHub 代码操作默认优先 gh（`gh api` 读文件/调接口、`gh pr`、`gh run`、`gh release`）；git 协议只作 fallback（容器出口抖时 `gh api` 常比 github.com 稳）。
 - `gh run watch <id> --exit-status --interval 60`：远端任务跟到底，不用 sleep 轮询；默认 60s，急活 30s，底线 15s（防次级限流）。
-- `hcloud ECS ListServersDetails --limit 5 --cli-region=cn-north-4`：华为云华北四区 ECS
+- `hcloud ECS ListServersDetails --limit=5 --cli-region=cn-north-4`：华为云华北四区 ECS（`--param=value` 形式）
 - `aliyun ecs DescribeInstances --RegionId cn-hangzhou`：阿里云杭州地域实例
 - `oci compute instance list --compartment-id <ocid> --all`：甲骨文云实例
 - `tailscale status`：查看 tailnet 节点状态
