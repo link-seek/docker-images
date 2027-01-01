@@ -21,7 +21,7 @@
 
 密钥验证白名单（只读验证可直接跑，不用问；名单外的命令先问）：
 - `gh auth status`（GitHub 身份）
-- `hcloud ECS ListServersDetails --limit 1 --cli-region=cn-north-4`（华为云连通）
+- `hcloud ECS ListServersDetails --limit=1 --cli-region=cn-north-4`（华为云连通；KooCLI 参数必须 `--param=value`，`--limit 1` 会报 USE_ERROR）
 - `wrangler whoami`（Cloudflare 身份）
 - SMTP 建连（`send-mail` 发探针邮件走默认垃圾桶规则；批量群发先确认）
 - `tailscale status`（本节点在线）
