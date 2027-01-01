@@ -158,22 +158,23 @@ RUN git config --global url."git@github.com:".insteadOf "https://github.com/" \
  && chmod 600 /root/.ssh/config
 # opencode-cognee 插件烘入（纯 TS，零 runtime 依赖；每用户数据集 + REST）。
 # OpenCode 只扫描 ~/.config/opencode/{plugin,plugins}/*.{ts,js} 作为文件插件；
-# 插件从 git tag tarball 安装（含 index.ts + lib.ts； OpenCode/bun 解析相对导入）。
-ARG OPENCODE_COGNEE_VERSION=0.6.3
+# 插件从不可变提交 tarball 安装（含 index.ts + lib.ts； OpenCode/bun 解析相对导入）。
+# pin 用提交 SHA 而非 tag：bump = 改这一行 + 重打镜像（0.6.3 tag 带 outbox 锁不回收的 bug，见 opencode-cognee#22）。
+ARG OPENCODE_COGNEE_REF=3fce1725f32c9481f081aeccedd31bc3a590c450
 RUN curl -fsSL -o /tmp/cognee.tgz \
-      "https://github.com/link-seek/opencode-cognee/archive/refs/tags/v${OPENCODE_COGNEE_VERSION}.tar.gz" \
+      "https://github.com/link-seek/opencode-cognee/archive/${OPENCODE_COGNEE_REF}.tar.gz" \
  && tar -xzf /tmp/cognee.tgz -C /tmp \
  && mkdir -p /.opencode/plugins/cognee \
- && cp -a "/tmp/opencode-cognee-${OPENCODE_COGNEE_VERSION}/.opencode/plugins/cognee/." /.opencode/plugins/cognee/ \
+ && cp -a "/tmp/opencode-cognee-${OPENCODE_COGNEE_REF}/.opencode/plugins/cognee/." /.opencode/plugins/cognee/ \
  && grep -q 'id: "cognee"' /.opencode/plugins/cognee/index.ts \
  && grep -q 'safeDatasetName' /.opencode/plugins/cognee/lib.ts \
  && test -f /.opencode/plugins/cognee/outbox.ts \
  && test -f /.opencode/plugins/cognee/capture-policy.ts \
  && test -f /.opencode/plugins/cognee/recall-text.ts \
  && mkdir -p /usr/local/lib/opencode-cognee \
- && cp -a "/tmp/opencode-cognee-${OPENCODE_COGNEE_VERSION}/scripts/." /usr/local/lib/opencode-cognee/ \
+ && cp -a "/tmp/opencode-cognee-${OPENCODE_COGNEE_REF}/scripts/." /usr/local/lib/opencode-cognee/ \
  && test -f /usr/local/lib/opencode-cognee/memory-cli.mjs \
- && rm -rf /tmp/cognee.tgz "/tmp/opencode-cognee-${OPENCODE_COGNEE_VERSION}" \
+ && rm -rf /tmp/cognee.tgz "/tmp/opencode-cognee-${OPENCODE_COGNEE_REF}" \
  && npm cache clean --force && rm -rf /root/.npm /tmp/opencode-* 2>/dev/null; opencode --version
 # - send-mail：msmtp 薄包装（配置全走 SMTP_* 环境变量）
 # - fetch-mail：IMAP 只读薄客户端（标准库 imaplib；IMAP_* 缺省回落 SMTP_*，163 收发共用授权码）
