@@ -160,7 +160,7 @@ RUN git config --global url."git@github.com:".insteadOf "https://github.com/" \
 # OpenCode 只扫描 ~/.config/opencode/{plugin,plugins}/*.{ts,js} 作为文件插件；
 # 插件从不可变提交 tarball 安装（含 index.ts + lib.ts； OpenCode/bun 解析相对导入）。
 # pin 用提交 SHA 而非 tag：bump = 改这一行 + 重打镜像（0.6.3 tag 带 outbox 锁不回收的 bug，见 opencode-cognee#22）。
-ARG OPENCODE_COGNEE_REF=80a3cce3fc6dc2a706c2463011933eb9d42fc271
+ARG OPENCODE_COGNEE_REF=3fce1725f32c9481f081aeccedd31bc3a590c450
 RUN curl -fsSL -o /tmp/cognee.tgz \
       "https://github.com/link-seek/opencode-cognee/archive/${OPENCODE_COGNEE_REF}.tar.gz" \
  && tar -xzf /tmp/cognee.tgz -C /tmp \
